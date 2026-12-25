@@ -1,0 +1,6 @@
+{
+  "name": "snow-rive-claude",
+  "description": "Mod Snow Rise: lập kế hoạch ngày trong Claude Code",
+  "owner": { "name": "tannguyenho" },
+  "plugins": [{ "name": "snow-rise", "source": "./" }]
+}

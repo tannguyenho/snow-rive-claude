@@ -1,0 +1,5 @@
+# Claude Code tự sinh khi nạp mod
+.claude-plugin/types/
+.claude/settings.local.json
+node_modules/
+*.log
