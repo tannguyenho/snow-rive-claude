@@ -10,6 +10,7 @@ import {
   dayDot,
   dots,
   icon,
+  pauseMark,
   playMark,
   sideShade,
   slim,
@@ -33,15 +34,16 @@ import {
   hasTags,
   headRows,
   hitTest,
+  isIn,
   isWideCard,
   layOut,
   minutesAt,
-  textWidth,
   type BlockSpot,
   type Board as BoardData,
   type Card,
   type CardSpot,
   type Drop,
+  type Hit,
   type HourBlock,
   type Lane,
   type LaneSpot,
@@ -51,6 +53,18 @@ import {
   type Spot,
   type Target,
 } from './lanes'
+import {
+  CH,
+  CHECK,
+  LH,
+  cardPad,
+  insetHead,
+  keyOf,
+  timeLabel,
+  timeWidth,
+  zonesOf,
+  type Zone,
+} from './zones'
 
 /** Thứ con trỏ đang giữ, từ lúc nhấn tới lúc thả. */
 type Press = {
@@ -70,7 +84,12 @@ type Press = {
   | { kind: 'event'; id: string }
   | { kind: 'log'; id: string }
   | { kind: 'cell'; date: string; isOpen: boolean; isPast: boolean }
+  // Một nút trên vùng; rê đi thì kéo thẻ nằm dưới nó.
+  | { kind: 'zone'; zone: Zone; under?: Press }
 )
+
+/** Thứ con trỏ đang rê trên: thẻ, khối hay ô, và nút nằm trên đó. */
+type Over = { hit?: Hit; zone?: Zone; isInHead?: true }
 
 /** Việc đang chọn: bấm chuột hay phím mũi tên. `index` có khi đang chọn một khối giờ. */
 type Cursor = { column: string; id: string; index?: number }
@@ -84,14 +103,11 @@ type State = {
   /** Số nhịp con trỏ đã ở mép, để cuộn sang ngày khác. */
   edgeTicks: number
   cursor?: Cursor
+  /** Con trỏ đang ở trong vùng mà không giữ gì; đổi khi nó sang thứ khác. */
+  over?: { x: number; y: number }
 }
 
 const TICK_MS = 120
-/** Một cột và một hàng của app desktop, px. */
-const CH = 7.6
-const LH = 20
-/** Tên và thanh tiến độ ở thanh phải lùi vào so với thẻ. */
-const SIDE_INSET = 1.3
 /**
  * Engine gỡ vùng này khi cây dài hơn 100.000 ký tự; chừa chỗ cho thẻ đang kéo và phần engine
  * ghi thêm.
@@ -130,7 +146,8 @@ const minutesOf = (plan: string): number => {
 
 type EdgePress = Extract<Press, { kind: 'edge' }>
 
-const isFixed = ({ kind }: Press): boolean => kind === 'event' || kind === 'log' || kind === 'cell'
+const isFixed = ({ kind }: Press): boolean =>
+  kind === 'event' || kind === 'log' || kind === 'cell' || kind === 'zone'
 
 const isSameBlock = (a: HourBlock, b: HourBlock): boolean =>
   a.taskId === b.taskId && a.index === b.index
@@ -349,6 +366,21 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
   let level: Level = levels.get(board) ?? 0
   // Dữ liệu mới đã tới thì thẻ nằm đúng chỗ rồi, bỏ hình giữ chỗ.
   const dropped = state.dropped?.board === board ? state.dropped : undefined
+  /** Các nút, và thứ con trỏ đang rê trên, của lần vẽ này; `draw` đặt cả hai. */
+  let zones: Zone[] = []
+  let over: Over = {}
+
+  /** Con trỏ ở điểm này thì đang rê trên gì. Nút vẽ sau nằm trên. */
+  const overAt = ({ x, y }: { x: number; y: number }): Over => {
+    const hit = hitTest(board, layout, x, y)
+    const zone = [...zones].reverse().find(spot => isIn(spot, x, y))
+
+    return {
+      ...(hit === undefined ? {} : { hit }),
+      ...(zone === undefined ? {} : { zone }),
+      ...(hit?.kind === 'cell' && y < hit.lane.bodyY ? { isInHead: true as const } : {}),
+    }
+  }
 
   // ---- Con trỏ ----
 
@@ -407,19 +439,67 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
     const y = event.fine?.y ?? event.y + 0.5
     const now = surface.state ?? IDLE
 
+    if (event.type === 'enter' || event.type === 'leave') {
+      if (event.type === 'leave' && now.over !== undefined && now.press === undefined) {
+        surface.setState({ ...now, over: undefined })
+      }
+
+      return
+    }
+
+    aims.set(surface, { x, y })
+
     if (event.type === 'down' && (event.button === undefined || event.button === 'left')) {
-      const press = pressAt(board, x, y)
-      const cursor = cursorAt(board, x, y)
+      const { zone } = overAt({ x, y })
+      const under = pressAt(board, x, y)
+      const press: Press | undefined =
+        zone === undefined
+          ? under
+          : {
+              x,
+              y,
+              grabX: 0,
+              grabY: 0,
+              isMoving: false,
+              kind: 'zone',
+              zone,
+              ...(under?.kind === 'card' || under?.kind === 'goal' ? { under } : {}),
+            }
+      // Bấm nút trên thẻ thì không đổi việc đang chọn.
+      const cursor = zone === undefined ? cursorAt(board, x, y) : now.cursor
       surface.setState({
         ...IDLE,
         x,
         y,
+        over: { x, y },
         ...(press === undefined ? {} : { press }),
         ...(cursor === undefined ? {} : { cursor }),
       })
+    } else if (event.type === 'move' && now.press === undefined) {
+      // Chỉ vẽ lại khi con trỏ sang thứ khác.
+      if (
+        board.isCovered !== true &&
+        dropped === undefined &&
+        nameOf(overAt({ x, y })) !== nameOf(over)
+      ) {
+        surface.setState({ ...now, over: { x, y } })
+      }
+    } else if (event.type === 'move' && now.press?.kind === 'zone') {
+      const { under } = now.press
+
+      if (under !== undefined && hasMoved(under, x, y)) {
+        surface.setState({ ...now, x, y, press: { ...under, isMoving: true } })
+      }
+    } else if (event.type === 'up' && now.press?.kind === 'zone') {
+      const { zone } = overAt({ x, y })
+      const isSameZone = zone?.key === now.press.zone.key
+      rest()
+
+      if (zone !== undefined && isSameZone) {
+        surface.post(zone.data as never)
+      }
     } else if (event.type === 'move' && now.press !== undefined) {
       const isMoving = hasMoved(now.press, x, y)
-      aims.set(surface, { x, y })
 
       if (
         isMoving &&
@@ -427,7 +507,7 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
       ) {
         surface.setState({ ...now, x, y, press: { ...now.press, isMoving } })
       }
-    } else if (event.type === 'up' && now.press !== undefined) {
+    } else if (event.type === 'up' && now.press !== undefined && now.press.kind !== 'zone') {
       release({ ...now.press, isMoving: hasMoved(now.press, x, y) }, x, y)
     }
   })
@@ -435,13 +515,18 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
   const spotOf = (block: HourBlock): BlockSpot | undefined =>
     layout.lanes.flatMap(spot => spot.blocks).find(spot => isSameBlock(spot.block, block))
 
-  /** Về trạng thái nghỉ, giữ việc đang chọn. */
+  /** Về trạng thái nghỉ, giữ việc đang chọn và chỗ con trỏ đang rê. */
   const rest = (patch: Partial<State> = {}): void => {
-    const cursor = surface.state?.cursor
-    surface.setState({ ...IDLE, ...(cursor === undefined ? {} : { cursor }), ...patch })
+    const { cursor, over: at } = surface.state ?? IDLE
+    surface.setState({
+      ...IDLE,
+      ...(cursor === undefined ? {} : { cursor }),
+      ...(at === undefined ? {} : { over: at }),
+      ...patch,
+    })
   }
 
-  const release = (press: Press, x: number, y: number): void => {
+  const release = (press: Exclude<Press, { kind: 'zone' }>, x: number, y: number): void => {
     if (!press.isMoving) {
       rest()
       click(press)
@@ -508,7 +593,7 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
     })
   }
 
-  const click = (press: Press): void => {
+  const click = (press: Exclude<Press, { kind: 'zone' }>): void => {
     if (press.kind === 'card' || press.kind === 'log') {
       surface.post({ type: 'open', id: press.kind === 'card' ? press.card.id : press.id })
     } else if (press.kind === 'block' || press.kind === 'edge') {
@@ -649,100 +734,107 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
   )
 
   /**
-   * Nút trong suốt nằm trên hình vẽ. Trong `Client`, nút chỉ được chứa chữ, `Text` và `Box`: có
-   * một `Svg` là app desktop bỏ cả ruột nút rồi viết `label` ra. Nên hình nằm ngoài, dưới nút.
+   * Các nút trong suốt nằm trên hình vẽ, để phím Tab và trình đọc màn hình dùng. Trong `Client`,
+   * nút chỉ được chứa chữ, `Text` và `Box`: có một `Svg` là app desktop bỏ cả ruột nút rồi viết
+   * `label` ra. Nên hình vẽ riêng, ở dưới. Trên cùng là một tấm phủ: con trỏ nằm trên nút thật
+   * thì app không báo nó đang ở đâu.
    */
-  const cover = (
-    key: string,
-    label: string,
-    data: object,
-    width: number,
-    height: number,
-    [left, top]: [number, number] = [0, 0],
-  ): RenderElement => (
-    <Box position="absolute" top={top} left={left}>
-      <Button key={key} label={label} plain onPress={() => surface.post({ ...data } as never)}>
-        <Box width={width} height={height} padding={0} backgroundColor={COLOR.none} />
-      </Button>
+  const buttons = (): RenderElement[] => [
+    ...zones.map(zone => (
+      <Box position="absolute" top={round(zone.y)} left={round(zone.x)}>
+        <Button
+          key={zone.key}
+          label={zone.label}
+          plain
+          onPress={() => surface.post({ ...zone.data } as never)}
+        >
+          <Box
+            width={round(zone.w)}
+            height={round(zone.h)}
+            padding={0}
+            backgroundColor={COLOR.none}
+          />
+        </Button>
+      </Box>
+    )),
+    fill({ x: 0, y: 0, w: board.width, h: layout.height }, COLOR.none),
+  ]
+
+  const isLit = (key: string): boolean => over.zone?.key === key
+
+  /** Vòng đánh dấu; rê vào thì có vầng sáng quanh nó. */
+  const check = (key: string, isDone: boolean, ring: string): RenderElement => (
+    <Box width={CHECK / CH} height={CHECK / LH} flexShrink={0}>
+      {isLit(key) ? (
+        <Box
+          position="absolute"
+          left={-4 / CH}
+          top={-4 / LH}
+          width={(CHECK + 8) / CH}
+          height={(CHECK + 8) / LH}
+          padding={0}
+          borderStyle={CIRCLE}
+          borderColor={COLOR.lit}
+          backgroundColor={COLOR.lit}
+        />
+      ) : null}
+      <Box position="absolute" left={0} top={0}>
+        <Svg
+          source={checkCircle(isDone, CHECK, isLit(key) && ring === COLOR.faint ? COLOR.ink : ring)}
+          alt={isDone ? 'Đã xong' : 'Chưa xong'}
+        />
+      </Box>
     </Box>
   )
-
-  /** Hình nhỏ bấm được; vùng bấm rộng hơn hình một chút. */
-  const spotButton = (
-    key: string,
-    label: string,
-    data: object,
-    size: number,
-    picture: RenderElement,
-  ): RenderElement => (
-    <Box width={size / CH} height={size / LH} flexShrink={0}>
-      {picture}
-      {cover(key, label, data, (size + 8) / CH, (size + 6) / LH, [-4 / CH, -3 / LH])}
-    </Box>
-  )
-
-  const check = (key: string, label: string, isDone: boolean, ring: string, data: object) =>
-    spotButton(
-      key,
-      label,
-      data,
-      16,
-      <Svg source={checkCircle(isDone, 16, ring)} alt={isDone ? 'Đã xong' : 'Chưa xong'} />,
-    )
 
   const taskCheck = (card: Card, at: string): RenderElement =>
-    check(
-      `${at}check-${card.id}`,
-      `${card.isDone === true ? 'Bỏ xong' : 'Xong'}: ${card.title}`,
-      card.isDone === true,
-      COLOR.faint,
-      { type: 'done', id: card.id, isDone: card.isDone !== true },
-    )
+    check(`${at}check-${card.id}`, card.isDone === true, COLOR.faint)
 
-  const timer = (card: Card, at: string): RenderElement | null =>
-    card.isRunning === true ? (
-      spotButton(
-        `${at}stop-${card.id}`,
-        `Dừng: ${card.title}`,
-        { type: 'stop' },
-        14,
-        drawing('pause', COLOR.green, 14),
-      )
-    ) : card.canStart === true && level === 0 ? (
-      <Box display="none" hover={{ display: 'flex' }}>
-        {spotButton(
-          `${at}start-${card.id}`,
-          `Bắt đầu: ${card.title}`,
-          { type: 'start', id: card.id },
-          14,
-          <Svg source={playMark(COLOR.soft)} alt="Bắt đầu" />,
-        )}
-      </Box>
-    ) : null
+  /** Con trỏ đang ở trên thẻ này. */
+  const isOver = (card: Card): boolean => over.hit?.kind === 'card' && over.hit.spot.card === card
 
-  /** Thời lượng, kèm nút bắt đầu khi rê vào thẻ. */
-  const time = (card: Card, at: string): RenderElement => {
-    const face = card.isRunning === true ? mix(COLOR.green, COLOR.card, 0.3) : COLOR.badge
+  /**
+   * Nhãn thời lượng; rê vào thẻ thì thành nút "▶ 30p", mọc đè sang trái để tên không xuống dòng.
+   * Việc trong thẻ mục tiêu chỉ có một hàng nên nhãn cứ chiếm thêm chỗ.
+   */
+  const time = (card: Card, at: string, isInGoal = false): RenderElement => {
+    const isRunning = card.isRunning === true
+    const hasMark = isRunning || (card.canStart === true && level === 0 && isOver(card))
+    const isOn = isLit(`${at}${isRunning ? 'stop' : 'start'}-${card.id}`)
+    const face = isRunning
+      ? mix(COLOR.green, COLOR.card, isOn ? 0.45 : 0.3)
+      : isOn
+        ? COLOR.menuHover
+        : COLOR.badge
+    const ink = isRunning ? COLOR.green : isOn ? COLOR.ink : COLOR.soft
+    const label = timeLabel(card)
+    const room = timeWidth(label, isInGoal ? hasMark : isRunning)
+    const width = timeWidth(label, hasMark)
 
     return (
-      <Box flexShrink={0} alignItems="center" gap={0.8}>
-        {timer(card, at)}
+      <Box flexShrink={0} width={round(room)} height={0.9}>
         <Box
+          position="absolute"
+          left={round(room - width)}
+          top={0}
+          width={round(width)}
           height={0.9}
           padding={0}
-          paddingX={0.6}
+          gap={0.4}
           alignItems="center"
+          justifyContent="center"
           borderStyle={CORNER}
           borderColor={face}
           backgroundColor={face}
         >
-          <Text
-            size="caption"
-            weight="semibold"
-            color={card.isRunning === true ? COLOR.green : COLOR.soft}
-            tabular
-          >
-            {card.actual === undefined ? card.plan : `${card.actual} / ${card.plan}`}
+          {hasMark ? (
+            <Svg
+              source={isRunning ? pauseMark(ink) : playMark(ink, 11)}
+              alt={isRunning ? 'Dừng' : 'Bắt đầu'}
+            />
+          ) : null}
+          <Text size="caption" weight="semibold" color={ink} tabular>
+            {label}
           </Text>
         </Box>
       </Box>
@@ -827,8 +919,8 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
    */
   const inset = (w: number, isInGoal: boolean) =>
     isInGoal
-      ? ({ alignItems: 'center', gap: 1.1, paddingX: 0.6 } as const)
-      : ({ flexDirection: 'column', paddingX: isWideCard(w) ? 1.4 : 1.3, paddingTop: 0.55 } as const)
+      ? ({ alignItems: 'center', gap: 1.1, paddingX: cardPad(w, true) } as const)
+      : ({ flexDirection: 'column', paddingX: cardPad(w, false), paddingTop: 0.55 } as const)
 
   /** Các hàng của thẻ; mỗi hàng cao đúng phần `lanes.ts` đã chừa. */
   const cardRows = (
@@ -856,7 +948,7 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
           card.place !== undefined && (
             <Box flexShrink={0}>{small(card.place, COLOR.faint)}</Box>
           ),
-          time(card, at),
+          time(card, at, true),
         ]
       : isWideCard(w)
         ? [
@@ -925,6 +1017,9 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
   ): RenderElement => {
     const { card } = spot
     const isLifted = card.id === liftedId
+    const isHot = isOver(card)
+    // Viền đã có màu riêng thì rê vào chỉ còn nền để đổi.
+    const isEdged = card.isRunning === true || isPicked(card.id, column)
 
     return isLifted ? (
       fill(spot, mix(COLOR.card, COLOR.main, 0.45), COLOR.rule)
@@ -943,15 +1038,16 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
               ? COLOR.green
               : isInGoal
                 ? COLOR.none
-                : COLOR.card
+                : isHot
+                  ? COLOR.ring
+                  : COLOR.card
         }
-        backgroundColor={isInGoal ? COLOR.none : COLOR.card}
-        hover={
-          isInGoal
-            ? { backgroundColor: COLOR.cardHover }
-            : card.isRunning === true || isPicked(card.id, column)
-              ? {}
-              : { borderColor: COLOR.ring }
+        backgroundColor={
+          isHot && (isInGoal || isEdged)
+            ? COLOR.cardHover
+            : isInGoal
+              ? COLOR.none
+              : COLOR.card
         }
       >
         {cardRows(card, spot.w, spot.lines, isInGoal, at)}
@@ -959,57 +1055,53 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
     )
   }
 
-  const iconButton = (
-    key: string,
-    label: string,
-    name: IconName,
-    data: object,
-    size = 14,
-  ): RenderElement => (
-    <Box
-      key={`${key}-box`}
-      width={size / CH + 1.2}
-      height={1}
-      padding={0}
-      flexShrink={0}
-      justifyContent="center"
-      alignItems="center"
-      hover={{ backgroundColor: COLOR.on }}
-    >
-      {drawing(name, COLOR.soft, size)}
-      {cover(key, label, data, size / CH + 1.2, 1)}
-    </Box>
-  )
+  /** Hình của một nút trần, ở đúng chỗ của nút; nút đang tắt thì không có. */
+  const iconAt = (key: string, name: IconName, size = 14): RenderElement[] =>
+    zones
+      .filter(zone => zone.key === key)
+      .map(zone => (
+        <Box
+          {...place(zone)}
+          padding={0}
+          justifyContent="center"
+          alignItems="center"
+          borderStyle={CORNER}
+          borderColor={isLit(key) ? COLOR.on : COLOR.none}
+          backgroundColor={isLit(key) ? COLOR.on : COLOR.none}
+        >
+          {drawing(name, isLit(key) ? COLOR.ink : COLOR.soft, size)}
+        </Box>
+      ))
 
   const addRow = (
     key: string,
     label: string,
     total: string,
-    width: number,
-    data?: object,
+    spot: Spot,
+    isOff = false,
   ): RenderElement => {
     // Ngày đã qua: cả dòng mờ đi, không bấm được.
-    const isOff = data === undefined
     const face = isOff ? mix(COLOR.card, COLOR.main, 0.5) : COLOR.card
 
     return (
       <Box
-        key={`${key}-box`}
-        width={width}
-        height={ADD_ROW}
+        {...place(spot)}
         padding={0}
         paddingX={1.3}
         alignItems="center"
         justifyContent="space-between"
         gap={1}
         borderStyle={CORNER}
-        borderColor={face}
-        backgroundColor={face}
-        hover={{ borderColor: isOff ? face : COLOR.ring }}
+        borderColor={isLit(key) ? COLOR.ring : face}
+        backgroundColor={isLit(key) ? COLOR.cardHover : face}
       >
         <Box alignItems="center" gap={1.2} flexShrink={1} minWidth={0}>
-          {drawing('plus', isOff ? COLOR.off : COLOR.faint, 16)}
-          <Text weight="medium" color={isOff ? COLOR.off : COLOR.soft} wrap="end">
+          {drawing('plus', isOff ? COLOR.off : isLit(key) ? COLOR.ink : COLOR.faint, 16)}
+          <Text
+            weight="medium"
+            color={isOff ? COLOR.off : isLit(key) ? COLOR.ink : COLOR.soft}
+            wrap="end"
+          >
             {label}
           </Text>
         </Box>
@@ -1018,26 +1110,23 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
             {total}
           </Text>
         </Box>
-        {data === undefined ? null : cover(key, label, data, width - 2 / CH, ADD_ROW - 2 / LH)}
       </Box>
     )
   }
 
-  const steps = (at: string, unit = 'Ngày'): RenderElement => (
-    <Box flexShrink={0} marginRight={-0.6}>
-      {iconButton(`${at}prev`, `${unit} trước`, 'left', { type: 'side-step', step: -1 })}
-      {iconButton(`${at}next`, `${unit} sau`, 'right', { type: 'side-step', step: 1 })}
-    </Box>
-  )
+  /** Hai nút ‹ ›, ở nơi có. */
+  const steps = (at: string): RenderElement[] => [
+    ...iconAt(`${at}prev`, 'left'),
+    ...iconAt(`${at}next`, 'right'),
+  ]
 
-  /** Tên, dòng phụ kèm nút lùi tới, rồi thanh tiến độ. */
+  /** Tên, dòng phụ, rồi thanh tiến độ. */
   const titled = (
     spot: { x: number; y: number; w: number },
     title: string,
     subtitle: string,
     [done, all]: [number, number],
     isPast: boolean,
-    stepper: RenderElement | null,
   ): RenderElement[] => {
     const green = isPast ? mix(COLOR.green, COLOR.main, 0.5) : COLOR.green
 
@@ -1047,15 +1136,10 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
           {title}
         </Text>
       </Box>,
-      <Box
-        {...place({ x: spot.x, y: spot.y + 1.45, w: spot.w, h: 1 })}
-        justifyContent="space-between"
-        alignItems="center"
-      >
+      <Box {...place({ x: spot.x, y: spot.y + 1.45, w: spot.w, h: 1 })} alignItems="center">
         <Text weight="medium" color={isPast ? COLOR.faint : COLOR.soft} wrap="end">
           {subtitle}
         </Text>
-        {stepper}
       </Box>,
       fill({ x: spot.x, y: spot.y + 2.75, w: spot.w, h: 0.4 }, COLOR.track, COLOR.track),
       ...(done === 0 || all === 0
@@ -1070,12 +1154,6 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
     ]
   }
 
-  /** Phần đầu của một khối ở thanh phải, lùi vào hai bên. */
-  const insetHead = (spot: Spot, panel: Panel): { x: number; y: number; w: number } => {
-    const pad = panel.edge === undefined ? 0 : SIDE_INSET
-
-    return { x: spot.x + pad, y: spot.y, w: spot.w - pad * 2 }
-  }
 
   const laneHead = (spot: LaneSpot, at: string): RenderElement[] => {
     const { lane } = spot
@@ -1088,17 +1166,15 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
           lane.subtitle,
           lane.progress,
           lane.isPast,
-          lane.hasSteps === true ? steps(at) : null,
         ),
-        <Box {...place({ x: spot.x, y: spot.y + DAY_ADD, w: spot.w, h: ADD_ROW })}>
-          {addRow(
-            `${at}add-${lane.id}`,
-            'Thêm việc',
-            lane.total,
-            spot.w,
-            lane.isPast ? undefined : { type: 'add', date: lane.id },
-          )}
-        </Box>,
+        ...steps(at),
+        addRow(
+          `${at}add-${lane.id}`,
+          'Thêm việc',
+          lane.total,
+          { x: spot.x, y: spot.y + DAY_ADD, w: spot.w, h: ADD_ROW },
+          lane.isPast,
+        ),
       ]
     }
 
@@ -1106,52 +1182,61 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
       const [letter, color] = lane.mark
       // Màn Lưu trữ: đầu ngăn là một thanh; ở thanh bên thì chỉ có chữ.
       const isBar = spot.panel.isSide !== true
+      const toggle = `${at}toggle-${lane.id}`
 
       return [
-        <Box
-          {...place({ x: spot.x, y: spot.y, w: spot.w, h: 1.7 })}
-          padding={0}
-          paddingX={isBar ? 1.3 : 1}
-          alignItems="center"
-          justifyContent="space-between"
-          {...(isBar
-            ? { borderStyle: CORNER, borderColor: COLOR.card, backgroundColor: COLOR.card }
-            : {})}
-        >
-          <Box marginLeft={-0.7}>
-            <Box height={1} alignItems="center" gap={1} paddingX={0.7}>
-              <Box
-                width={2.1}
-                height={0.8}
-                padding={0}
-                alignItems="center"
-                justifyContent="center"
-                borderStyle={CIRCLE}
-                borderColor={color}
-                backgroundColor={color}
-              >
-                <Text size="caption" weight="semibold" color={COLOR.card}>
-                  {letter}
+        ...(isBar
+          ? [fill({ x: spot.x, y: spot.y, w: spot.w, h: 1.7 }, COLOR.card, COLOR.card)]
+          : []),
+        ...zones
+          .filter(zone => zone.key === toggle)
+          .map(zone => (
+            <Box
+              {...place({ ...zone, w: Math.max(zone.w, spot.w - 6) })}
+              alignItems="center"
+              gap={1}
+              paddingX={0.7}
+            >
+              {isLit(toggle) ? (
+                <Box
+                  position="absolute"
+                  left={0}
+                  top={0}
+                  width={round(zone.w)}
+                  height={1}
+                  padding={0}
+                  borderStyle={CORNER}
+                  borderColor={COLOR.on}
+                  backgroundColor={COLOR.on}
+                />
+              ) : null}
+              <Box position="absolute" left={0.7} top={0} height={1} alignItems="center" gap={1}>
+                <Box
+                  width={2.1}
+                  height={0.8}
+                  padding={0}
+                  alignItems="center"
+                  justifyContent="center"
+                  borderStyle={CIRCLE}
+                  borderColor={color}
+                  backgroundColor={color}
+                >
+                  <Text size="caption" weight="semibold" color={COLOR.card}>
+                    {letter}
+                  </Text>
+                </Box>
+                <Text weight="semibold" color={COLOR.ink} wrap="end">
+                  {lane.title}
                 </Text>
+                {drawing(
+                  lane.isClosed ? 'right' : 'open',
+                  isLit(toggle) ? COLOR.ink : COLOR.faint,
+                  12,
+                )}
               </Box>
-              <Text weight="semibold" color={COLOR.ink} wrap="end">
-                {lane.title}
-              </Text>
-              {drawing(lane.isClosed ? 'right' : 'open', COLOR.faint, 12)}
-              {cover(
-                `${at}toggle-${lane.id}`,
-                `${lane.isClosed ? 'Mở' : 'Thu gọn'} ngăn ${lane.title}`,
-                { type: 'toggle', bucket: lane.id },
-                textWidth(lane.title) + 7,
-                1,
-              )}
             </Box>
-          </Box>
-          {iconButton(`${at}add-${lane.id}`, `Thêm việc vào ${lane.title}`, 'plus', {
-            type: 'add',
-            bucket: lane.id,
-          })}
-        </Box>,
+          )),
+        ...iconAt(`${at}add-${lane.id}`, 'plus'),
       ]
     }
 
@@ -1159,11 +1244,18 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
       const ring =
         lane.state === 'doing' ? COLOR.purple : lane.state === 'done' ? COLOR.green : COLOR.faint
       const isPlain = lane.isPlain === true
+      const isHot = over.hit?.kind === 'goal' && over.hit.lane === spot
 
       return [
         ...(isPlain
           ? []
-          : [fill({ x: spot.x, y: spot.y, w: spot.w, h: spot.h }, COLOR.card, COLOR.card)]),
+          : [
+              fill(
+                { x: spot.x, y: spot.y, w: spot.w, h: spot.h },
+                COLOR.card,
+                isHot ? COLOR.ring : COLOR.card,
+              ),
+            ]),
         <Box
           {...place({
             x: spot.x + (isPlain ? 0 : 1.3),
@@ -1174,17 +1266,19 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
           gap={1.1}
           alignItems="flex-start"
         >
-          {check(
-            `${at}goal-check-${lane.id}`,
-            `${lane.state === 'done' ? 'Mở lại' : 'Hoàn thành'} mục tiêu: ${lane.title}`,
-            lane.state === 'done',
-            ring,
-            { type: 'goal-done', id: lane.id, isDone: lane.state !== 'done' },
-          )}
+          {check(`${at}goal-check-${lane.id}`, lane.state === 'done', ring)}
           <Box flexDirection="column" flexShrink={1} minWidth={0}>
             <Text
               weight={isPlain ? 'medium' : 'semibold'}
-              color={lane.state === 'done' ? COLOR.faint : isPlain ? COLOR.soft : COLOR.ink}
+              color={
+                lane.state === 'done'
+                  ? isHot
+                    ? COLOR.soft
+                    : COLOR.faint
+                  : isPlain && !isHot
+                    ? COLOR.soft
+                    : COLOR.ink
+              }
               strikethrough={lane.state === 'done'}
               maxLines={3}
             >
@@ -1220,17 +1314,7 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
           </Text>
         </Box>
       ),
-      ...(lane.hasSteps === true
-        ? [
-            <Box
-              {...place({ x: spot.x + spot.w - 9, y: spot.y + 1.35, w: 7.6, h: 1.5 })}
-              justifyContent="flex-end"
-              alignItems="center"
-            >
-              {steps(at)}
-            </Box>,
-          ]
-        : []),
+      ...steps(at),
       ...lane.allDay.slice(0, hidden > 0 ? ALL_DAY_MAX - 1 : ALL_DAY_MAX).map((event, i) => (
         <Box
           key={`${at}all-${lane.id}-${event.id}`}
@@ -1245,9 +1329,8 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
           alignItems="center"
           overflow="hidden"
           borderStyle={CORNER}
-          borderColor={tint(event.color)}
-          backgroundColor={tint(event.color)}
-          hover={{ borderColor: event.color }}
+          borderColor={isOverEvent(event.id) ? event.color : tint(event.color)}
+          backgroundColor={tint(event.color, isOverEvent(event.id) ? 0.32 : 0.24)}
         >
           <Text size="caption" weight="semibold" color={event.color} wrap="end">
             {event.title}
@@ -1273,55 +1356,94 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
     ]
   }
 
+  /** Con trỏ đang ở trên sự kiện này; một sự kiện nhiều ngày thì mọi mảnh cùng sáng. */
+  const isOverEvent = (id: string): boolean => over.hit?.kind === 'event' && over.hit.id === id
+
   /** Một ô của lịch Tháng; vạch lưới vẽ ở `monthLines`, các dòng của nó ở `rowBox`. */
   const cellBox = (
     spot: LaneSpot,
     lane: Extract<Lane, { kind: 'cell' }>,
     at: string,
-  ): RenderElement[] => [
-    <Box
-      key={`${at}cell-${lane.id}`}
-      {...place(spot)}
-      padding={0}
-      paddingTop={0.15}
-      justifyContent="center"
-      alignItems="flex-start"
-    >
-      {lane.isToday ? (
-        <Svg source={dayDot(lane.day, 22, 12)} alt={lane.day} />
-      ) : (
-        <Text
-          size="caption"
-          weight="semibold"
-          color={lane.isOther ? COLOR.off : lane.isPast ? COLOR.faint : COLOR.soft}
-          tabular
-        >
-          {lane.day}
-        </Text>
-      )}
-      {lane.isPast || level > 0 ? null : (
-        <Box position="absolute" top={0.15} right={0.9} display="none" hover={{ display: 'flex' }}>
-          <Text color={COLOR.soft}>+</Text>
-        </Box>
-      )}
-    </Box>,
-    ...(spot.more === 0
-      ? []
-      : [
-          <Box
-            {...place({
-              x: spot.x + 0.8,
-              y: spot.bodyY + spot.rows.length * CELL_ROW,
-              w: spot.w - 1.2,
-              h: CELL_ROW,
-            })}
+  ): RenderElement[] => {
+    const hit = over.hit?.kind === 'cell' && over.hit.lane === spot ? over.hit : undefined
+    const isDayLit = hit?.isOpen === true && over.isInHead === true
+    const isMoreLit = hit?.isOpen === true && !isDayLit
+    const canAdd = hit?.isOpen === false && !lane.isPast
+
+    return [
+      // Chừa hai vạch lưới của ô.
+      ...(canAdd
+        ? [
+            fill(
+              { x: spot.x, y: spot.y + 0.05, w: spot.w - 0.13, h: spot.h - 0.05 },
+              COLOR.card,
+            ),
+          ]
+        : []),
+      ...(isDayLit && !lane.isToday
+        ? [fill({ x: spot.x + spot.w / 2 - 2, y: spot.y + 0.1, w: 4, h: 1.1 }, COLOR.on, COLOR.on)]
+        : []),
+      <Box
+        key={`${at}cell-${lane.id}`}
+        {...place(spot)}
+        padding={0}
+        paddingTop={0.15}
+        justifyContent="center"
+        alignItems="flex-start"
+      >
+        {lane.isToday ? (
+          <Svg
+            source={dayDot(lane.day, 22, 12, isDayLit ? COLOR.accentHover : COLOR.accent)}
+            alt={lane.day}
+          />
+        ) : (
+          <Text
+            size="caption"
+            weight="semibold"
+            color={
+              isDayLit
+                ? COLOR.ink
+                : lane.isOther
+                  ? COLOR.off
+                  : lane.isPast
+                    ? COLOR.faint
+                    : COLOR.soft
+            }
+            tabular
           >
-            <Text size="caption" weight="medium" color={COLOR.soft}>
-              {`+${spot.more}`}
-            </Text>
-          </Box>,
-        ]),
-  ]
+            {lane.day}
+          </Text>
+        )}
+        {canAdd ? (
+          <Box position="absolute" top={0.15} right={0.9}>
+            <Text color={COLOR.ink}>+</Text>
+          </Box>
+        ) : null}
+      </Box>,
+      ...(spot.more === 0
+        ? []
+        : [
+            <Box
+              {...place({
+                x: spot.x + 0.4,
+                y: spot.bodyY + spot.rows.length * CELL_ROW,
+                w: spot.w - 0.8,
+                h: CELL_ROW - 0.06,
+              })}
+              padding={0}
+              paddingX={0.4}
+              alignItems="center"
+              borderStyle={CORNER}
+              borderColor={isMoreLit ? COLOR.on : COLOR.none}
+              backgroundColor={isMoreLit ? COLOR.on : COLOR.none}
+            >
+              <Text size="caption" weight="medium" color={isMoreLit ? COLOR.ink : COLOR.soft}>
+                {`+${spot.more}`}
+              </Text>
+            </Box>,
+          ]),
+    ]
+  }
 
   /** Hàng tên thứ và vạch lưới của lịch Tháng. */
   const monthLines = (panel: Panel): RenderElement[] => {
@@ -1354,19 +1476,26 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
     const { row } = spot
     const isFaint = row.isDone === true || row.id === liftedId
     const isOn = isPicked(row.id, column)
+    const isHot =
+      row.isEvent === true
+        ? isOverEvent(row.id)
+        : over.hit?.kind === 'row' && over.hit.spot === spot
+    const rest = row.isEvent === true ? tint(row.color) : COLOR.none
 
     // Tháng dày việc: mỗi dòng chỉ còn chữ.
     if (level > 0) {
       return (
         <Box
           {...place({ ...spot, h: spot.h - 0.06 })}
-          {...(level === 1 || isOn
-            ? { key, hover: { backgroundColor: COLOR.cardHover } }
-            : {})}
+          {...(level === 1 || isOn ? { key } : {})}
           paddingX={0.5}
           alignItems="center"
           overflow="hidden"
-          {...(isOn ? { backgroundColor: COLOR.on } : {})}
+          {...(isHot
+            ? { backgroundColor: isOn ? COLOR.lit : COLOR.cardHover }
+            : isOn
+              ? { backgroundColor: COLOR.on }
+              : {})}
         >
           <Text
             size="caption"
@@ -1390,9 +1519,10 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
         alignItems="center"
         overflow="hidden"
         borderStyle={CORNER}
-        borderColor={isOn ? PICKED : row.isEvent === true ? tint(row.color) : COLOR.none}
-        backgroundColor={row.isEvent === true ? tint(row.color) : COLOR.none}
-        hover={{ backgroundColor: COLOR.cardHover }}
+        borderColor={isOn ? PICKED : isHot && row.isEvent === true ? row.color : rest}
+        backgroundColor={
+          !isHot ? rest : row.isEvent === true ? tint(row.color, 0.32) : COLOR.cardHover
+        }
       >
         {row.isEvent === true ? null : (
           <Box flexShrink={0}>
@@ -1424,22 +1554,21 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
   const zoomer = (spot: LaneSpot, at: string): RenderElement[] => {
     const { zoom } = board.hours
     const x = spot.x - GUTTER
-    const knob = (y: number, name: 'plus' | 'minus', step: number, isOff: boolean): RenderElement => (
-      <Box {...place({ x, y: spot.y + y, w: GUTTER, h: 1 })} justifyContent="center" alignItems="center">
-        {isOff
-          ? drawing(name, COLOR.off, 12)
-          : iconButton(
-              `${at}zoom-${name}`,
-              step > 0 ? 'Phóng to lưới giờ' : 'Thu nhỏ lưới giờ',
-              name,
-              { type: 'zoom', step },
-              12,
-            )}
-      </Box>
-    )
+    const knob = (y: number, name: 'plus' | 'minus', isOff: boolean): RenderElement[] =>
+      isOff
+        ? [
+            <Box
+              {...place({ x, y: spot.y + y, w: GUTTER, h: 1 })}
+              justifyContent="center"
+              alignItems="center"
+            >
+              {drawing(name, COLOR.off, 12)}
+            </Box>,
+          ]
+        : iconAt(`${at}zoom-${name}`, name, 12)
 
     return [
-      knob(0.35, 'plus', 1, zoom >= 3),
+      ...knob(0.35, 'plus', zoom >= 3),
       <Box
         {...place({ x, y: spot.y + 1.45, w: GUTTER, h: 0.9 })}
         justifyContent="center"
@@ -1449,7 +1578,7 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
           {`${zoom}x`}
         </Text>
       </Box>,
-      knob(2.45, 'minus', -1, zoom <= 1),
+      ...knob(2.45, 'minus', zoom <= 1),
     ]
   }
 
@@ -1512,9 +1641,11 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
     const isLifted =
       (inHand?.kind === 'block' || inHand?.kind === 'edge') && isSameBlock(inHand.block, block)
     const tall = spot.h
+    const hit = over.hit?.kind === 'block' && over.hit.spot === spot ? over.hit : undefined
+    const isHot = !isLifted && hit !== undefined
     const base = isLifted
       ? tint(block.color, 0.06)
-      : tint(block.color, block.isFaint ? 0.1 : 0.24)
+      : tint(block.color, (block.isFaint ? 0.1 : 0.24) + (isHot ? 0.08 : 0))
     // Giờ tạm thì không ghi giờ (FR-BL-29); khối thấp thì chỗ dành cho tên.
     const hasTime = !isTemporary && tall >= 1.9
     const lines = Math.max(1, Math.floor((tall * LH - (hasTime ? 20 : 3)) / 17))
@@ -1529,9 +1660,14 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
         justifyContent={tall < 1.3 ? 'center' : 'flex-start'}
         overflow="hidden"
         borderStyle={CORNER}
-        borderColor={!isLifted && isPicked(block.taskId, column, block.index) ? PICKED : base}
+        borderColor={
+          !isLifted && isPicked(block.taskId, column, block.index)
+            ? PICKED
+            : isHot
+              ? block.color
+              : base
+        }
         backgroundColor={base}
-        hover={{ borderColor: block.color }}
       >
         {isTemporary && level === 0 && !isLifted ? (
           <Box position="absolute" top={0} left={0}>
@@ -1558,19 +1694,32 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
             {spot.w < 13 ? hour(block.from) : `${hour(block.from)} – ${hour(block.to)}`}
           </Text>
         ) : null}
-        {level === 0 && block.index >= -1 && tall >= 0.8 ? (
+        {isHot && hit?.isEdge !== true && block.index >= -1 && tall >= 0.8 ? (
           <Box
             position="absolute"
             top={round(tall - 0.26)}
             left={round(spot.w / 2 - 1.3)}
-            display="none"
-            hover={{ display: 'flex' }}
           >
             <Box width={2.6} height={0.1} backgroundColor={block.color} />
           </Box>
         ) : null}
       </Box>
     )
+  }
+
+  /** Vạch nắm vắt trên đáy khối khi con trỏ ở vùng co, thay cho hình con trỏ. */
+  const edgeBar = (lane: LaneSpot): RenderElement[] => {
+    const { hit } = over
+
+    return hit?.kind === 'block' && hit.isEdge && lane.blocks.includes(hit.spot)
+      ? [
+          fill(
+            { x: hit.spot.x + 0.7, y: hit.spot.y + hit.spot.h - 0.1, w: hit.spot.w - 1.4, h: 0.2 },
+            COLOR.ink,
+            COLOR.ink,
+          ),
+        ]
+      : []
   }
 
   const nowLine = (spot: LaneSpot): RenderElement[] => {
@@ -1603,30 +1752,32 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
             {head.title.toUpperCase()}
           </Text>
         </Box>,
-        <Box
-          {...place({
-            x: panel.x,
-            y: last === undefined ? top + headRows(head) : last.y + last.h + 0.5,
-            w: panel.width,
-            h: 1.2,
-          })}
-        >
-          <Button
-            key={`${at}add`}
-            label={head.add ?? ''}
-            plain
-            onPress={() => surface.post({ type: 'add-goal' })}
-          >
-            <Box key={`${at}add-box`} gap={1.6} paddingX={0.7} hover={{ backgroundColor: COLOR.on }}>
-              <Text weight="medium" color={COLOR.faint}>
-                +
-              </Text>
-              <Text weight="medium" color={COLOR.faint} wrap="end">
-                {head.add ?? ''}
-              </Text>
-            </Box>
-          </Button>
-        </Box>,
+        ...zones
+          .filter(({ key }) => key === `${at}add`)
+          .map(zone => {
+            const isOn = isLit(zone.key)
+            const ink = isOn ? COLOR.ink : COLOR.faint
+
+            return (
+              <Box
+                {...place(zone)}
+                padding={0}
+                gap={1.6}
+                paddingX={0.7}
+                alignItems="center"
+                borderStyle={CORNER}
+                borderColor={isOn ? COLOR.on : COLOR.none}
+                backgroundColor={isOn ? COLOR.on : COLOR.none}
+              >
+                <Text weight="medium" color={ink}>
+                  +
+                </Text>
+                <Text weight="medium" color={ink} wrap="end">
+                  {zone.label}
+                </Text>
+              </Box>
+            )
+          }),
       ]
     }
 
@@ -1650,11 +1801,14 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
         head.subtitle,
         head.progress ?? [0, 0],
         false,
-        head.hasSteps === true ? steps(at, 'Tuần') : null,
       ),
-      <Box {...place({ x: panel.x, y: top + DAY_ADD, w: panel.width, h: ADD_ROW })}>
-        {addRow(`${at}add`, head.add, '', panel.width, { type: 'add-goal' })}
-      </Box>,
+      ...steps(at),
+      addRow(`${at}add`, head.add, '', {
+        x: panel.x,
+        y: top + DAY_ADD,
+        w: panel.width,
+        h: ADD_ROW,
+      }),
       ...(head.empty === undefined || last !== undefined
         ? []
         : [
@@ -1834,13 +1988,13 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
     )
   }
 
-  const lanesOf = (panel: Panel, p: number): RenderElement[] =>
+  const lanesOf = (panel: Panel): RenderElement[] =>
     layout.lanes.flatMap((spot, index) => {
       if (spot.panel !== panel) {
         return []
       }
 
-      const at = `p${p}-${spot.lane.kind === 'goal' ? `g${spot.lane.id}-` : ''}`
+      const at = keyOf(board, spot)
       const column = columnOf(board, spot)
 
       return [
@@ -1851,20 +2005,31 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
         // Vạch bây giờ nằm dưới các khối, để không gạch ngang tên việc.
         ...nowLine(spot),
         ...spot.blocks.map((block, i) => blockBox(block, `${at}block-${index}-${i}`, column)),
+        ...edgeBar(spot),
       ]
     })
 
-  const draw = (): RenderElement => (
-    <Box width={board.width} height={layout.height} backgroundColor={COLOR.main}>
-      {board.panels.flatMap((panel, p) => [
-        ...sideBack(panel),
-        ...panelHead(panel, `p${p}-`),
-        ...lanesOf(panel, p),
-      ])}
-      {dropMark(moving === undefined ? dropped?.mark : drop?.mark)}
-      {ghost()}
-    </Box>
-  )
+  const draw = (): RenderElement => {
+    zones = zonesOf(board, layout, level)
+    // Đang kéo, hay có popup che thì không có gì sáng lên.
+    over =
+      state.over === undefined || inHand?.isMoving === true || board.isCovered === true
+        ? {}
+        : overAt(aims.get(surface) ?? state.over)
+
+    return (
+      <Box width={board.width} height={layout.height} backgroundColor={COLOR.main}>
+        {board.panels.flatMap((panel, p) => [
+          ...sideBack(panel),
+          ...panelHead(panel, `p${p}-`),
+          ...lanesOf(panel),
+        ])}
+        {dropMark(moving === undefined ? dropped?.mark : drop?.mark)}
+        {ghost()}
+        {buttons()}
+      </Box>
+    )
+  }
 
   if (!levels.has(board)) {
     while (level < 3 && JSON.stringify(draw()).length > ROOM) {
@@ -1875,6 +2040,30 @@ const Board: ClientModule<BoardData, State> = (board, surface) => {
   }
 
   return draw()
+}
+
+/** Tên của thứ đang rê trên; hai điểm cùng tên thì hình vẽ như nhau. Chỗ không sáng lên thì rỗng. */
+const nameOf = ({ hit, zone, isInHead }: Over): string => {
+  const spot =
+    hit === undefined || hit.kind === 'hour'
+      ? ''
+      : hit.kind === 'card'
+        ? `card ${hit.lane.x} ${hit.lane.y} ${hit.spot.card.id}`
+        : hit.kind === 'block'
+          ? `block ${hit.spot.x} ${hit.spot.y} ${hit.isEdge}`
+          : hit.kind === 'row'
+            ? `row ${hit.spot.x} ${hit.spot.y}`
+            : hit.kind === 'event'
+              ? `event ${hit.id}`
+              : hit.kind === 'goal'
+                ? `goal ${hit.lane.lane.id}`
+                : hit.isOpen
+                  ? `open ${hit.lane.lane.id} ${isInHead === true}`
+                  : hit.lane.lane.kind === 'cell' && hit.lane.lane.isPast
+                    ? ''
+                    : `cell ${hit.lane.lane.id}`
+
+  return zone === undefined ? spot : `${spot} ${zone.key}`
 }
 
 /** Từ quãng này thì nhấn rồi rê là kéo, chưa tới thì vẫn là bấm: 4 px. */

@@ -85,6 +85,7 @@ import {
   heading,
   iconButton,
   isNarrow,
+  markPress,
   menuBox,
   menuItem,
   menuRule,
@@ -247,7 +248,7 @@ function navigation($: $, s: Scene, isOpen: boolean): RenderElement {
           borderStyle={CORNER}
           borderColor={s.v.screen === screen ? COLOR.selected : COLOR.none}
           backgroundColor={s.v.screen === screen ? COLOR.selected : COLOR.none}
-          hover={{ backgroundColor: COLOR.selected }}
+          hover={{ backgroundColor: s.v.screen === screen ? COLOR.on : COLOR.selected }}
         >
           <Box alignItems="center" gap={1.1}>
             {symbol(s, name, isDone ? COLOR.faint : COLOR.soft, isOpen ? 16 : 20)}
@@ -262,7 +263,8 @@ function navigation($: $, s: Scene, isOpen: boolean): RenderElement {
       </Button>
     )
 
-    return isOpen ? button : withTip(s, key, title, button, 'right')
+    // Nằm trong một hàng thì nút rộng đúng bằng khung của nó, lớp phủ của app không thò ra.
+    return isOpen ? <Box>{button}</Box> : withTip(s, key, title, button, 'right')
   }
 
   return (
@@ -762,7 +764,7 @@ function rail($: $, s: Scene, tabs: SideTab[], open: SideTab | null): RenderElem
                     borderStyle={CORNER}
                     borderColor={isOn ? COLOR.tile : COLOR.none}
                     backgroundColor={isOn ? COLOR.tile : COLOR.none}
-                    hover={{ backgroundColor: COLOR.tile }}
+                    hover={{ backgroundColor: isOn ? COLOR.lit : COLOR.tile }}
                   >
                     {symbol(s, icon, ink)}
                   </Box>
@@ -1161,7 +1163,7 @@ function actualMenu($: $, s: Scene, task: Task): RenderElement {
 }
 
 function focusScreen($: $, s: Scene): RenderElement {
-  const { Box, Button, Text } = s.kit
+  const { Box, Text } = s.kit
   const { d } = s
   const { open } = tasksOn(d, s.today, s.today)
   const run = d.running
@@ -1234,16 +1236,15 @@ function focusScreen($: $, s: Scene): RenderElement {
             width="100%"
           >
             <Box alignItems="center" gap={1.7} flexShrink={1} minWidth={0}>
-              <Box flexShrink={0}>
-                <Button
-                  key={`focus-check-${task.id}`}
-                  label={`Xong: ${task.title}`}
-                  plain
-                  onPress={() => void change($, (x, now) => setDone(x, now, task.id, true))}
-                >
-                  {picture(s, checkCircle(false, 23), 'Chưa xong', '○')}
-                </Button>
-              </Box>
+              {markPress(
+                s,
+                `focus-check-${task.id}`,
+                `Xong: ${task.title}`,
+                () => change($, (x, now) => setDone(x, now, task.id, true)),
+                picture(s, checkCircle(false, 23), 'Chưa xong', '○'),
+                23,
+                true,
+              )}
               {textPress(
                 s,
                 'focus-open',

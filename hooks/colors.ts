@@ -16,7 +16,11 @@ export const COLOR = {
   selected: '#282828',
   /** Nút đang bật, nút đang mở menu. */
   on: '#303132',
+  /** Thứ đang bật mà rê vào, và vầng sáng quanh vòng đánh dấu. */
+  lit: '#444446',
   menuHover: '#515153',
+  /** Mục đang chọn trong menu mà rê vào. */
+  menuLit: '#626264',
   badge: '#3C3C3C',
   track: '#1F1F1E',
   tile: '#363637',
@@ -38,8 +42,9 @@ export const COLOR = {
   off: '#505050',
   // Màu có nghĩa
   accent: '#2CA7FF',
+  accentHover: '#63BDFF',
   button: '#4DCD7D',
-  buttonHover: '#43BC70',
+  buttonHover: '#6FDC98',
   green: '#4DCD7D',
   now: '#F25A43',
   red: '#F06358',
@@ -49,6 +54,8 @@ export const COLOR = {
   tip: '#7069BE',
   switchOn: '#80C7FF',
   switchEdge: '#4CB3FF',
+  switchOnHover: '#A8D9FF',
+  switchOffHover: '#6B6B6C',
 } as const
 
 /**

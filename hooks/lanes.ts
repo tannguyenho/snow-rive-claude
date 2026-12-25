@@ -516,7 +516,7 @@ export const layOut = (board: Board): Layout => {
 
 // ---- Bấm trúng gì ----------------------------------------------------------
 
-const isIn = (spot: Spot, x: number, y: number): boolean =>
+export const isIn = (spot: Spot, x: number, y: number): boolean =>
   x >= spot.x && x < spot.x + spot.w && y >= spot.y && y < spot.y + spot.h
 
 export type Hit =
@@ -544,6 +544,13 @@ export const minutesAt = (
     ),
   )
 
+/** Vùng nắm ở đáy khối: bên trong tối đa 8 px, bên dưới 6 px. */
+const EDGE_INSIDE = 0.4
+const EDGE_BELOW = 0.3
+
+/** Sự kiện Google và bản ghi đã làm thì không co được. */
+const canSize = ({ block }: BlockSpot): boolean => block.index >= -1
+
 export const hitTest = (board: Board, layout: Layout, x: number, y: number): Hit | undefined => {
   for (const lane of layout.lanes) {
     const card = lane.cards.find(spot => isIn(spot, x, y))
@@ -552,15 +559,17 @@ export const hitTest = (board: Board, layout: Layout, x: number, y: number): Hit
       return { kind: 'card', spot: card, lane }
     }
 
-    // Khối vẽ sau nằm trên.
-    const block = [...lane.blocks].reverse().find(spot => isIn(spot, x, y))
+    // Khối vẽ sau nằm trên. Vùng nắm để co vắt qua đáy khối, và nhường khối khác nằm ngay dưới.
+    const blocks = [...lane.blocks].reverse()
+    const block =
+      blocks.find(spot => isIn(spot, x, y)) ??
+      blocks.find(spot => canSize(spot) && isIn({ ...spot, h: spot.h + EDGE_BELOW }, x, y))
 
     if (block !== undefined) {
       return {
         kind: 'block',
         spot: block,
-        // Mép co là dải mỏng ở đáy; phần còn lại của khối là để kéo đi.
-        isEdge: y > block.y + block.h - Math.min(0.35, block.h / (block.h < 0.8 ? 2.5 : 4)),
+        isEdge: canSize(block) && y > block.y + block.h - Math.min(EDGE_INSIDE, block.h * 0.28),
       }
     }
 

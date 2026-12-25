@@ -7,6 +7,7 @@ import {
   drag,
   drawnText,
   engine,
+  hover,
   pointer,
   start,
   wide,
@@ -125,5 +126,61 @@ test('kéo bản ghi đã làm trên lịch thì không sinh thêm timebox', asy
   )
   expect((await call<Snapshot>($, 'today')).tasks[0]?.isFixed).toBe(undefined)
   expect((await call<Log>($, 'focus_log')).entries).toMatchObject([{ from: '09:00', to: '10:00' }])
+  await ui.unmount()
+})
+
+test('đổi độ dài: nắm được cả ngay dưới đáy khối, với giờ đã đặt lẫn giờ dự kiến, và thấy vạch nắm', async ($, on) => {
+  engine(on, at(24, 8))
+  await start($)
+  await call($, 'add_task', { title: 'Đã đặt giờ', startAt: '14:00', planMinutes: 30 })
+  await call($, 'add_task', { title: 'Giờ dự kiến', planMinutes: 30 })
+
+  // Tab Lịch của thanh phải ở màn thường: khối 30 phút chỉ cao cỡ 20 px.
+  const ui = await $.ui.mount(tall(45))
+  const task = async (id: string) =>
+    (await call<Snapshot>($, 'today')).tasks.find(item => item.id === id)
+
+  for (const id of ['1', '2']) {
+    for (const [from, minutes] of [
+      [0.25, 60],
+      [-0.25, 45],
+    ] as const) {
+      const { board, block } = await boardIn(ui)
+      const spot = block(id)
+      const before = (await task(id))?.planMinutes ?? 0
+      const start = { x: spot.x + 6, y: spot.y + spot.h + from }
+
+      await hover(ui, { x: start.x, y: spot.y + 0.3 })
+      const body = JSON.stringify(await ui.drawn({ in: 'board' })).match(/"#E6E6E6"/g)?.length
+      await hover(ui, start)
+      const edge = JSON.stringify(await ui.drawn({ in: 'board' })).match(/"#E6E6E6"/g)?.length
+      expect({ id, from, isLit: (edge ?? 0) > (body ?? 0) }).toEqual({ id, from, isLit: true })
+
+      await drag(ui, start, {
+        x: start.x,
+        y: start.y + ((minutes - before) / 60) * board.hours.rows,
+      })
+      expect({ id, from, plan: (await task(id))?.planMinutes }).toEqual({ id, from, plan: minutes })
+    }
+  }
+
+  expect(await task('1')).toMatchObject({ startAt: '14:00', endAt: '14:45' })
+  await ui.unmount()
+})
+
+test('hai khối sát nhau: đầu khối dưới vẫn là khối dưới, không phải mép khối trên', async ($, on) => {
+  engine(on, at(24, 8))
+  await start($)
+  await call($, 'add_task', { title: 'Trên', startAt: '10:00', planMinutes: 30 })
+  await call($, 'add_task', { title: 'Dưới', startAt: '10:30', planMinutes: 30 })
+
+  const ui = await $.ui.mount(tall(45))
+  const { board, block } = await boardIn(ui)
+  const low = block('2')
+  await drag(ui, { x: low.x + 6, y: low.y + 0.15 }, { x: low.x + 6, y: low.y + 0.15 + board.hours.rows })
+  expect((await call<Snapshot>($, 'today')).tasks).toMatchObject([
+    { id: '1', startAt: '10:00', endAt: '10:30' },
+    { id: '2', startAt: '11:30', endAt: '12:00' },
+  ])
   await ui.unmount()
 })

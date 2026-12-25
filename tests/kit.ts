@@ -189,6 +189,16 @@ export const pointer = (ui: Ui, type: 'down' | 'move' | 'up', { x, y }: Point) =
     in: 'board',
   })
 
+/** Rê tới một điểm, không nhấn nút nào; `null` là rời khỏi vùng. */
+export const hover = (ui: Ui, point: Point | null) =>
+  ui.pointer({
+    type: point === null ? 'leave' : 'move',
+    x: Math.floor(point?.x ?? 0),
+    y: Math.floor(point?.y ?? 0),
+    ...(point === null ? {} : { fine: point }),
+    in: 'board',
+  })
+
 /** Nhấn, kéo qua điểm giữa, thả. */
 export const drag = async (ui: Ui, from: Point, to: Point) => {
   await pointer(ui, 'down', from)

@@ -1,6 +1,6 @@
 # Mod Snow Rise: những gì đã dùng được
 
-Cập nhật: 25/12/2026 (bản 7: vẽ lại toàn bộ giao diện theo `DESIGN.md`, biểu tượng Solar Icon Set, bỏ nút cạnh ô nhập; 0.7.1: hết vòng trắng quanh các mục; 0.7.2: bấm ra ngoài thì đóng popup; 0.7.3: ô nhập không khung, trùng nền; 0.7.4: vẽ lại màn Lịch, thanh phải và PiP theo Sunsama, bấm cả thẻ là mở việc, vùng kéo thả tự chạy lại khi bị gỡ; 0.7.5: nút có biểu tượng trong vùng kéo thả hết bị thay bằng chữ; 0.8.0: kéo và đổi độ dài khối giờ dễ hơn, lưới giờ lấp đầy màn, làm lại màn Số liệu, màn Cài đặt chia chín mục) · Trạng thái: thử nghiệm
+Cập nhật: 25/12/2026 (bản 7: vẽ lại toàn bộ giao diện theo `DESIGN.md`, biểu tượng Solar Icon Set, bỏ nút cạnh ô nhập; 0.7.1: hết vòng trắng quanh các mục; 0.7.2: bấm ra ngoài thì đóng popup; 0.7.3: ô nhập không khung, trùng nền; 0.7.4: vẽ lại màn Lịch, thanh phải và PiP theo Sunsama, bấm cả thẻ là mở việc, vùng kéo thả tự chạy lại khi bị gỡ; 0.7.5: nút có biểu tượng trong vùng kéo thả hết bị thay bằng chữ; 0.8.0: kéo và đổi độ dài khối giờ dễ hơn, lưới giờ lấp đầy màn, làm lại màn Số liệu, màn Cài đặt chia chín mục; 0.8.1: rê chuột vào thứ gì bấm được cũng thấy nó đổi, kể cả trong vùng kéo thả; vùng nắm để đổi độ dài khối giờ rộng gấp đôi và thấy được) · Trạng thái: thử nghiệm
 
 Mod `snow-rise` là bản thử nghiệm của Snow Rise chạy bên trong Claude Code, làm để thử phần lõi (kế hoạch ngày và tuần, mục tiêu, log tập trung, agent lập kế hoạch) trước khi dựng app Tauri. Nó không thay bản 1.0 và không đổi quyết định nào trong `docs/adr/` của repo [snow-rise](https://github.com/tannguyenho/snow-rise). Trong file này, mọi đường dẫn `docs/product/`, `docs/adr/` và `context/` là của repo đó. File này ghi lại phần nào của hệ thống mod đã dùng và chạy được, phần nào chưa kiểm, và các giới hạn đã gặp.
 
@@ -12,15 +12,16 @@ Mã nguồn nằm ở gốc repo này:
 
 ```
 snow-rive-claude/
-├── .claude-plugin/plugin.json   tên, phiên bản (0.8.0), mô tả; marketplace.json để cài từ GitHub
+├── .claude-plugin/plugin.json   tên, phiên bản (0.8.1), mô tả; marketplace.json để cài từ GitHub
 ├── hooks/register.tsx           nối hook: phiên, lệnh, tool, pane, hàng trên ô nhập
 ├── hooks/io.ts                  đọc ghi dữ liệu, hoàn tác, thông báo, hai cửa sổ ngoài
 ├── hooks/win.ts                 mở, gửi, đọc một tiến trình Windows
 ├── hooks/dates.ts, model.ts, day.ts, repeat.ts
 │                                phép tính thuần: ngày giờ; việc, mục tiêu, bản ghi; xếp giờ
 │                                và số liệu trong ngày; việc lặp
-├── hooks/lanes.ts, boards.ts, board.tsx
-│                                vùng kéo thả: dữ liệu cột và lịch, xử lý lần thả, phần vẽ
+├── hooks/lanes.ts, zones.ts, boards.ts, board.tsx
+│                                vùng kéo thả: chỗ của thẻ và khối, chỗ của từng nút, xử lý
+│                                lần thả, phần vẽ
 ├── hooks/screens.tsx            thanh trái, mọi màn, thanh phải
 ├── hooks/popups.tsx             popup Thêm việc, Chi tiết việc, mục tiêu, bản ghi thời gian
 ├── hooks/dialogs.tsx            popup nhỏ: sự kiện Google, phím tắt, thay đổi của Claude, lịch chạy
@@ -40,7 +41,7 @@ snow-rive-claude/
 ├── pip/pip.ps1                  cửa sổ PiP
 ├── sounds/bell.wav              tiếng chuông
 ├── types/index.d.ts             kiểu dữ liệu
-└── tests/                       102 test
+└── tests/                       122 test
 ```
 
 Cách cài và cách chạy từ thư mục: [README](../README.md).
@@ -112,6 +113,8 @@ Phím trong pane chạy sau khi bấm vào danh sách hay lịch, và không ch�
 |---|---|
 | Kéo thả: giữa cột, trong cột, sang Lưu trữ, sang mục tiêu, vào giờ trên Lịch, đổi độ dài timebox, giữa các ô Tháng, Hoàn tác | Test bằng sự kiện chuột giả lập; nhìn hình mô phỏng. Chưa kéo bằng chuột thật trong app |
 | Khối giờ trên Lịch, làm lại ở 0.8.0: nắm mép để đổi độ dài, thấy giờ mới trong lúc kéo, khối ngắn vẫn kéo được; lưới giờ cao vừa màn | Test bằng sự kiện chuột giả lập (4 test riêng); nhìn hình mô phỏng lịch tuần, 3 ngày, tab Lịch của thanh phải và pane hẹp. Chưa kéo bằng chuột thật trong app |
+| Đổi độ dài khối giờ, làm lại ở 0.8.1: vùng nắm vắt qua đáy khối, có vạch sáng khi rê vào; đúng với cả giờ đã đặt và giờ dự kiến | Test bằng sự kiện chuột giả lập (2 test); nhìn hình mô phỏng. Người dùng dời được khối bằng chuột thật ở 0.8.0 nhưng không đổi được độ dài; bản 0.8.1 chưa kéo bằng chuột thật |
+| Trạng thái khi rê chuột, làm lại ở 0.8.1 (`DESIGN.md` 7.29) | Test quét mọi nút ở mọi màn, menu, popup và mục Cài đặt, pane rộng và hẹp (11 test); test con trỏ giả lập trong vùng kéo thả (7 test); nhìn hình mô phỏng có hover: Hôm nay, Bảng, Lưu trữ, Tháng, Tuần này, Cài đặt, popup việc, menu chọn ngày. Chưa rê bằng chuột thật trong app |
 | Màn Số liệu làm lại ở 0.8.0 | Test phép tính, bộ lọc, CSV và tool `stats` (8 test); nhìn hình mô phỏng tuần, tháng, quý, pane hẹp, lúc trống. Chưa nhìn trong app |
 | Màn Cài đặt chín mục, làm lại ở 0.8.0 | Test từng cài đặt có tác dụng thật (10 test); nhìn hình mô phỏng cả chín mục, và mục Thông báo ở pane hẹp. Chưa nhìn trong app |
 | Phím toàn máy bật dừng timer | Chạy thật script ở 0.8.0: đăng ký hai phím, đổi chỗ hai phím, trùng thì báo, tắt rồi bật lại; lần bấm thử bằng cách gửi thông điệp Windows cho riêng tiến trình đó. Phần mod bật dừng kiểm bằng test. Chưa bấm phím thật |
@@ -151,7 +154,7 @@ Bản 0.8.0 nạp được bằng engine thật với thư mục cấu hình t�
 |---|---|---|
 | Pane cạnh khung chat | `$.ui.open` và hook `ui.render` trên `{ component: 'Pane', requestId }` | Mở tự động lúc `session.start`. `placement: 'full'` để ra cả cửa sổ |
 | Hàng phía trên ô nhập | Hook `ui.render` trên `{ component: 'AbovePrompt' }` | Trả `next(e)` khi không có việc đang chạy thì hàng biến mất |
-| Kéo thả | `Client` với `module: './board.tsx'`, bên trong nghe `onPointer`; lúc thả thì `post` về hook `ui.message` | Chỉ có trên app desktop. Nơi khác vẽ thẻ thường, bấm được nhưng không kéo được |
+| Kéo thả | `Client` với `module: './board.tsx'`, bên trong nghe `onPointer`, cả lúc không nhấn nút để biết đang rê trên gì; lúc thả thì `post` về hook `ui.message` | Chỉ có trên app desktop. Nơi khác vẽ thẻ thường, bấm được nhưng không kéo được |
 | Phím trong pane | `surface.onKey` trong `Client` | Chỉ nhận phím khi vùng đó đang được chọn: bấm vào nó, hoặc `$.ui.focus` theo `key`. Esc không bao giờ tới |
 | Lịch Google | `$.tool.list` để tìm connector, `$.mcp.call(server, tool, args)` để gọi | Không hiện hộp xin phép khi gọi, nên mod chỉ gọi sau khi người dùng bấm Kết nối. Mod không giữ token nào |
 | Mở trang web | `Link` với `href` là `https` | |
@@ -216,16 +219,18 @@ Giờ gợi ý của việc không được lưu: tính lại từ thứ tự, K
 - **`Box` có `hover` phải có `key`, hoặc nằm trong một `Box` có `key`.** Thiếu thì cả cây trong `Client` không hợp lệ và vùng kéo thả bị gỡ. Chỉ lộ ra đúng lúc phần tử đó được vẽ, vd. thẻ đang kéo.
 - **Dữ liệu đưa vào `Client` tối đa 100.000 ký tự.** Mod vẽ thẻ thường khi vượt 95.000.
 - **`Client` trên desktop vẽ được `Svg`,** dù kiểu dữ liệu không liệt kê nó; phải ép kiểu. Tài liệu này từng ghi ngược lại.
-- **Nút trong `Client` chỉ được chứa chữ, `Text` và `Box`.** Có một `Svg` ở bất kỳ tầng nào là app desktop bỏ cả ruột nút, viết `label` ra thay, không báo lỗi. Nút ở ngoài `Client` thì chứa `Svg` được. Cách làm: vẽ hình ở dưới, đặt một nút trong suốt (`cover` trong `board.tsx`) đè lên trên. Có một test canh việc này.
+- **Nút trong `Client` chỉ được chứa chữ, `Text` và `Box`.** Có một `Svg` ở bất kỳ tầng nào là app desktop bỏ cả ruột nút, viết `label` ra thay, không báo lỗi. Nút ở ngoài `Client` thì chứa `Svg` được. Cách làm: vẽ hình ở dưới, đặt một nút trong suốt (`buttons` trong `board.tsx`) đè lên trên. Có một test canh việc này.
+- **`Client` trên desktop bỏ qua `hover`, không báo gì.** Hàm vẽ của nó chỉ đọc `type`, `props` và `children`; ở ngoài `Client` thì `hover` vẫn chạy. Tới 0.8.0 mọi `hover` của vùng kéo thả đều vô hiệu: thẻ không có vòng, nút ▶ không bao giờ hiện, mà test và hình mô phỏng đều không thấy. Từ 0.8.1 mod tự vẽ theo con trỏ, và có test cấm viết `hover` trong vùng này.
+- **Con trỏ nằm trên một nút trong `Client` thì mod không nhận được `move` hay `down`.** App dành các sự kiện đó cho nút. Vì vậy có một tấm trong suốt phủ trên cùng, và mod tự tra xem con trỏ đang ở nút nào (`zones.ts`). Đổi chỗ một nút trong `board.tsx` thì đổi cả ở `zones.ts`.
 - **Cây trong `Client` tối đa 100.000 ký tự, 20.000 nút, sâu 32.** Mỗi `Svg` tính cả chuỗi. Vùng kéo thả tự đo rồi vẽ gọn dần qua bốn mức để dừng ở khoảng 80.000. Tuần có 120 việc hay tháng có 155 việc vẫn vừa; hơn trăm việc dồn vào một ngày thì vượt và ra thẻ thường.
 - **App gỡ `Client` nếu nó không trả lời một lần vẽ trong 2 giây.** Máy bận là đủ. Trước 0.7.4 mod kẹt luôn ở thẻ thường, chỗ đó chỉ chữ tên bấm được, nên trông như không bấm vào việc được. Dấu vết nằm ở `claude.ai-web.log` trong thư mục log của app, dòng "engine surface". Chạy test nặng khi đang mở pane thì để ưu tiên thấp.
 - **Đơn vị dọc trong `Client` khác bên ngoài.** Đệm, lề, `gap` dọc bằng 1 là 20 px trong `Client` nhưng 10 px ở ngoài.
-- **Rê vào nút trần thì app phủ một lớp sáng đúng bằng khung nút,** không tắt được. Khung nút phải bằng khung thẻ, không thì lớp sáng lòi ra hay hụt.
+- **Rê vào nút trần ở ngoài `Client` thì app phủ một lớp trắng 7,5% đúng bằng khung nút,** không tắt được. Khung nút phải bằng khung thẻ, không thì lớp sáng lòi ra hay hụt. Lớp đó mờ quá, không đủ làm trạng thái hover; và nền tự đặt mà tối hơn lúc nghỉ thì bị nó bù lại, trông như không đổi. Luật ở `DESIGN.md` 7.29.
 - **`Text` có `wrap="end"` nằm trong nút thì đẩy nút rộng ra khỏi cột.** Dùng `maxLines={1}`, hay đặt bề ngang cố định.
 - **Desktop không cuộn riêng được một `Box`.** Cả pane cuộn cùng nhau, nên không có đầu cột đứng yên.
 - **`Svg` nằm nguyên trong cây giao diện.** Mỗi biểu tượng là một chuỗi, vẽ bao nhiêu lần thì cộng bấy nhiêu. Bộ Solar bản gốc đưa màn Cài đặt đang mở một popup lên 95.000 ký tự; gộp nét và làm tròn toạ độ thì còn 89.500. Trong bộ test, cây 241.000 ký tự vẫn vẽ được; giới hạn thật của app cho cây ngoài `Client` thì chưa biết.
 - **Vị trí lẻ trong `Client`:** chiều ngang tính bằng `ch`, chiều dọc bằng `lh`. Tính chỗ thả phải dùng đúng các số đã dùng để vẽ.
-- **Khối giờ thấp thì vùng nắm mép nuốt hết khối.** Vùng đổi độ dài phải co theo chiều cao khối, và phải di quá một ngưỡng nhỏ mới tính là kéo, không thì bấm để mở việc thành kéo.
+- **Khối giờ thấp thì vùng nắm mép nuốt hết khối.** Vùng đổi độ dài phải co theo chiều cao khối, và phải di quá một ngưỡng nhỏ mới tính là kéo, không thì bấm để mở việc thành kéo. Ngược lại, 0.8.0 co quá tay: khối 30 phút chỉ còn 5 px để nắm, không có dấu hiệu gì, nên người dùng tưởng không kéo được. Từ 0.8.1 vùng nắm lấn thêm 6 px ra dưới đáy khối.
 - **Dropdown bị khối phía dưới vẽ đè.** Không có `z-index`; đảo thứ tự vẽ bằng `flexDirection="column-reverse"`.
 - **Phím tắt toàn máy chỉ một tiến trình giữ được.** Mod nạp lại khi tiến trình cũ chưa thoát thì phím báo bị chiếm; vì vậy `quick.ps1` thử lại mỗi 5 giây. Trên máy này Ctrl + Alt + Shift + F9 đăng ký được nhưng không bao giờ tới nơi, nên có tổ hợp bị phần mềm khác nuốt mà Windows không báo.
 - **Tách mod ra nhiều file thì hàm nhận `$` phải viết bằng `function` ở đầu file.** Viết `const f = ($, …) =>` thì cả mod không nạp được, trong khi kiểm kiểu vẫn qua; `plugin validate` in ra lý do đầy đủ. Atom chỉ đọc ghi được trong file khai báo nó.
@@ -254,6 +259,7 @@ Giờ gợi ý của việc không được lưu: tính lại từ thứ tự, K
 - Mod không tự khởi động cùng Windows được: nó sống nhờ Claude Code. Thông báo của khay bấm được nhưng không có nút hành động riêng.
 - Connector Google Calendar không tạo được lịch, không trả màu và không cho biết lịch nào đang ẩn bên Google. Lần đầu kết nối mod bật mọi lịch, trừ lịch tên `Snow Rise`.
 - Ô nhập và phông chữ do app vẽ, mod không đổi được. Vì vậy popup trong pane không giống hẳn ảnh mẫu, còn cửa sổ thêm việc nhanh thì vẽ tự do.
+- Con trỏ luôn là mũi tên, rê vào nút cũng không thành bàn tay. App desktop đặt `--cds-cursor-interactive: default` cho mọi nút, kể cả nút của chính nó, không có cài đặt để đổi (đọc ở bản 20.3155). API của mod không có thuộc tính con trỏ. Chỉ `Link` có bàn tay, nhưng bấm vào thì mở trang web. Vì vậy hover phải tự nói được chỗ nào bấm được (`DESIGN.md` 7.29).
 - `Svg` là ảnh rời, không biết app đang ở nền sáng hay tối. Mod dùng bảng màu tối riêng.
 
 ## 10. Cách kiểm lại
@@ -272,6 +278,6 @@ Validate báo thiếu README, LICENSE và icon: chỉ cần khi đăng mod lên 
 
 ## 11. Chưa làm
 
-- Nhìn và dùng thử bản 0.8.0 trong app: kéo khối giờ bằng chuột thật, màn Số liệu, chín mục Cài đặt, phím bật dừng timer, xuất và nhập tệp thật, kết nối Google, khay, tiếng chuông.
+- Nhìn và dùng thử bản 0.8.1 trong app: rê chuột ở mọi màn, kéo khối giờ bằng chuột thật, màn Số liệu, chín mục Cài đặt, phím bật dừng timer, xuất và nhập tệp thật, kết nối Google, khay, tiếng chuông.
 - Những mục ở cột "Chưa có" của mục 2.
 - Dùng bản cài từ GitHub trong app desktop: mới thử nạp bằng CLI.

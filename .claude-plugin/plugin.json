@@ -1,6 +1,6 @@
 {
   "name": "snow-rise",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Snow Rise thử nghiệm: kế hoạch ngày và tuần, bảng, lịch, tập trung, số liệu, và tool để Claude đọc ghi việc",
   "author": { "name": "tannguyenho" },
   "repository": "https://github.com/tannguyenho/snow-rive-claude",

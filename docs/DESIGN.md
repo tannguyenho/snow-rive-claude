@@ -45,7 +45,8 @@ Màu chỉ viết bằng mã `#`. Cần trong suốt thì dùng `COLOR.none` (`#
 | Dòng đang rê trong một thẻ | trắng 5% trên thẻ | `cardHover` `#2C2C2E` |
 | Mục đang mở ở thanh trái | `#282828` | `selected` |
 | Nút đang bật (Focus, Planned vs. actual) | `#303132` | `on` |
-| Dòng đang rê trong menu | `#515153` | `menuHover` |
+| Dòng đang rê trong menu | `#515153` | `menuHover`; ô đang chọn mà rê vào thì `menuLit` `#626264` |
+| Thứ đang bật mà rê vào, vầng quanh vòng đánh dấu | | `lit` `#444446` |
 | Nhãn thời lượng | `#3c3c3c` | `badge` |
 | Rãnh của thanh tiến độ | `#1f1f1e` | `track` |
 | Ô đang bật ở dải phải | xám 20% trên dải | `tile` `#363637` |
@@ -236,7 +237,7 @@ Mỗi mục: số đo của Sunsama, rồi cách mod vẽ. Tên hàm trong ngo�
 |---|---|---|
 | Nút khung | cao 24, nền `#212123`, viền `#323232`, góc 4, đệm ngang 6, chữ 12/600 `#a0a0a0`, biểu tượng 12 cách chữ 4 | `textButton`, `chipButton` (chỉ biểu tượng), `dropdown` có `look` là `chip` |
 | Đang bật | nền `#303132`, chữ `#e6e6e6` | `isOn` |
-| Nút trần | biểu tượng 13 đến 14 px, rê vào thì nền tối hơn | `iconButton`: đóng, ba chấm, ‹ › trong lịch nhỏ |
+| Nút trần | biểu tượng 13 đến 14 px, rê vào thì nền tối hơn | `iconButton`: đóng, ba chấm, ‹ › trong lịch nhỏ; rê vào thì nền sáng hơn (7.29) |
 | Nút chính nhỏ | 70 × 26, nền `#4dcd7d`, chữ trắng 10/600 viết hoa | `textButton` có `isPrimary`; chữ 12/600, không viết hoa |
 | Nút bắt đầu trong popup | 70 × 26, không nền, viền `#282828`, chữ 10/600 viết hoa `#7c7c7c` | `startButton` |
 | Nút lớn của nghi thức | cao 36, rộng hết cột trái, nền `#212123`, viền `#5a5a5a`, chữ 14/500 ở giữa | `bigButton` |
@@ -245,7 +246,7 @@ Mỗi mục: số đo của Sunsama, rồi cách mod vẽ. Tên hàm trong ngo�
 
 Mỗi màn có nhiều nhất một nút xanh lá.
 
-Chữ bấm được (tên việc, tên mục tiêu, "Thêm subtask", ghi chú) vẽ bằng `textPress`. Rê vào thì app phủ một lớp sáng đúng bằng khung nút, bo góc 12 px, và mod không tắt được lớp đó; nên chữ có đệm ngang 6 px mỗi bên, bù bằng lề âm để chữ vẫn thẳng hàng với thứ trên dưới nó.
+Chữ bấm được (tên việc, tên mục tiêu, "Thêm subtask", ghi chú) vẽ bằng `textPress`. Rê vào thì hiện nền ôm quanh chữ, nên chữ có đệm ngang 6 px mỗi bên, bù bằng lề âm để chữ vẫn thẳng hàng với thứ trên dưới nó.
 
 ### 7.5 Dòng thêm việc (`addButton`, `addRow`)
 
@@ -257,7 +258,7 @@ Chữ bấm được (tên việc, tên mục tiêu, "Thêm subtask", ghi chú) 
 Dùng ở Hôm nay và nơi cột rộng từ 46 cột.
 
 - Sunsama: 490 × 66. Hàng một: vòng đánh dấu 16 px, tên 14/500, nhãn thời lượng. Hàng hai thụt thẳng tên: ba biểu tượng 12 px `#7c7c7c` (lịch, cờ, mục tiêu), channel ở cuối phải. Giờ dự kiến 11/500 `#7c7c7c` nằm ngoài thẻ, bên trái. Rê vào: vòng `#3c3c3c`, giờ sáng lên `#a0a0a0`, nhãn thời lượng đổi thành "▶ thực tế / kế hoạch".
-- Mod: cùng hai hàng. Hàng hai hiện giá trị đã đặt (cờ kèm tên mức, hạn chót, subtask, mục tiêu); không vẽ biểu tượng trống, vì trong mod thuộc tính sửa ở popup. Khoảng hở trên và dưới nội dung bằng nhau, 11 px. Rê vào thì hiện vòng và nút ▶.
+- Mod: cùng hai hàng. Hàng hai hiện giá trị đã đặt (cờ kèm tên mức, hạn chót, subtask, mục tiêu); không vẽ biểu tượng trống, vì trong mod thuộc tính sửa ở popup. Khoảng hở trên và dưới nội dung bằng nhau, 11 px. Rê vào thì hiện vòng, và nhãn thời lượng thành nút "▶ 30p".
 - Bấm chỗ nào trên thẻ cũng mở việc, trừ vòng đánh dấu và nút ▶. Đúng cả khi vùng kéo thả không chạy và mod vẽ thẻ thường.
 
 ### 7.7 Thẻ việc, dạng hẹp (`cardBody`)
@@ -325,7 +326,7 @@ Bấm vào màn che thì đóng popup. Màn che là một nút phủ cả pane, 
 - Kéo và co, xem từ video người dùng quay ngày 25/12/2026: kéo thân khối thì chỗ cũ mờ đi, khối ở chỗ mới hiện giờ mới ("15:50 - 16:35"); rê vào mép dưới thì con trỏ đổi, co thì khối hiện giờ mới ("16:25 - 18:25"). Khối dự kiến thả xuống thành khối đặc. Lưới lấp đầy thanh phải xuống tới 24:00.
 - Mod: như trên. Trục giờ bắt đầu một giờ trước giờ làm, hay sớm hơn nếu có việc, vì pane cuộn cả trang chứ không cuộn riêng lưới; cũng vì thế đầu cột trôi theo khi cuộn. Khối đã đặt giờ có thêm dòng giờ nếu còn chỗ (FR-BL-26). Không tô tối ngoài giờ làm việc.
 - Mod, chiều cao một giờ: ở 1x chia đều phần màn còn lại, nên vạch 24:00 nằm sát đáy; 2x và 3x nhân từ đó. Thấp nhất 28 px, thấp nữa thì khối 30 phút không còn chỗ cho tên, khi đó pane cuộn.
-- Mod, kéo và co: rê 4 px là bắt đầu kéo, đi theo bậc 5 phút. Khối ở giờ mới nền pha 40%, viền màu channel, chữ `ink` 600, luôn có giờ mới; khối cũ mờ còn 6%. Dải co là 7 px dưới cùng; rê vào khối thì hiện vạch nắm 20 × 2 ở đó. Khối "đã làm" (bản ghi thời gian) không kéo được. Vạch bây giờ nằm dưới các khối.
+- Mod, kéo và co: rê 4 px là bắt đầu kéo, đi theo bậc 5 phút. Khối ở giờ mới nền pha 40%, viền màu channel, chữ `ink` 600, luôn có giờ mới; khối cũ mờ còn 6%. Vùng nắm để đổi độ dài nằm vắt qua đáy khối: tới 8 px bên trong (không quá 28% chiều cao, để phần còn lại vẫn là thân) và 6 px bên dưới, trừ chỗ có khối khác. Rê vào khối thì hiện vạch nắm 20 × 2 ở đáy; rê đúng vào vùng nắm thì vạch dài hết khối, dày 4, màu `ink` và vắt đúng trên đáy khối, vì mod không đổi được hình con trỏ. Khối "đã làm" (bản ghi thời gian) không kéo được. Vạch bây giờ nằm dưới các khối.
 
 ### 7.17 Lịch tháng (`cellBox`, `rowBox`)
 
@@ -428,6 +429,31 @@ Chưa gặp cái nào của Sunsama khi đo. Mod dùng nền thẻ, viền `ring
 - Bỏ menu lớp phủ: nó vẽ số lượng lên cùng biểu đồ giờ, tức hai trục khác nhau trên một hình.
 - Màu: Thực tế `#d95926`, Kế hoạch `#3987e5`. Tô theo channel thì lấy màu channel. Vạch đứt Kế hoạch `#dcdcdc`.
 
+### 7.29 Khi rê chuột
+
+Thứ gì bấm được thì rê vào phải thấy nó đổi, và do mod vẽ. Lớp phủ của app không tính: nó chỉ là 7,5% trắng, và ở vùng kéo thả thì không có.
+
+| Thứ | Khi rê |
+|---|---|
+| Nút khung, nút lớn, nút trần, chữ bấm được, nút mở menu | nền `on` |
+| Nút đang bật, nút đang mở menu của thanh công cụ | nền `lit` |
+| Nút xanh lá | nền `buttonHover` |
+| Mục ở thanh trái, mục Cài đặt | nền `selected`; mục đang mở thì `on` |
+| Biểu tượng ở dải phải | nền `tile`; tab đang mở thì `lit` |
+| Mục menu, ô ngày, ô giờ | nền `menuHover`; ô đang chọn thì `menuLit` |
+| Vòng đánh dấu, ▶, dấu × | một nền `lit` quanh hình, rộng hơn hình 4 px mỗi bên; của vòng thì tròn |
+| Công tắc | cả rãnh sáng lên một bậc: `switchOnHover`, `switchOffHover` |
+| Kết quả tìm ở thanh phải | nền `selected` |
+| Dòng "Thêm việc", "Thêm mục tiêu" | nền `cardHover`, viền `ring`, chữ `ink`; dạng không khung thì nền `on`, chữ `ink` |
+| Thẻ việc, thẻ mục tiêu | viền `ring`. Thẻ đang chạy hay đang chọn, viền đã có màu: nền `cardHover` |
+| Nhãn thời lượng trên thẻ | đổi thành "▶ 30p", cả nhãn là nút; rê đúng vào nó thì nền `menuHover`, chữ `ink` |
+| Khối trên lịch | viền màu channel, nền pha 32%, hiện vạch nắm; ở vùng nắm thì vạch dài và sáng hẳn (7.16) |
+| Ô lịch Tháng | nền sáng nhẹ và dấu cộng ở góc; rê vào số ngày hay "+n" thì chỗ đó sáng lên |
+
+- **Nền khi rê luôn sáng hơn lúc nghỉ, không bao giờ tối hơn.** App phủ trắng lên mọi nút, nên nền tối đi thì bị bù lại: `rail` `#141415` cộng lớp phủ ra `#262627`, gần đúng bằng nền thẻ. Bản 0.8.0 trở về trước dùng `rail`, nên các nút mở menu trong popup và Cài đặt trông như không có hover.
+- **Vùng kéo thả tự theo con trỏ.** App bỏ qua `hover` của mọi phần tử trong `Client`, và không báo vị trí khi con trỏ nằm trên một nút thật. Vì vậy có một tấm trong suốt phủ lên trên cùng, con trỏ tra vào danh sách vùng bấm (`zones`) và `hitTest`; nút thật nằm dưới, để phím Tab và trình đọc màn hình dùng.
+- Không đổi gì khi rê: chỗ trống trên lưới giờ, và màn che sau popup.
+
 ## 8. Chỗ mod làm khác, và vì sao
 
 | Chỗ | Mod | Vì sao |
@@ -456,6 +482,7 @@ Những phần này mod tự suy ra từ tám điều ở mục 2.
 
 - Chụp hình mô phỏng của mod ở 190 cột và 58 cột, đặt cạnh ảnh Sunsama cùng màn.
 - Không còn viền thấy được quanh thẻ khi không rê, và không có vòng trắng nào.
+- Rê vào mọi thứ bấm được đều thấy nó đổi. Có test cho luật này; hình mô phỏng phải bỏ `hover` trong `Client` như app.
 - Không có chữ trần nào bấm được trên thanh công cụ.
 - Nhìn thu nhỏ vẫn thấy thanh phải tách khỏi vùng chính.
 - Không có nút nào đứng cạnh ô nhập, và không ô nhập nào có khung, viền hay vòng xanh khi focus.

@@ -359,7 +359,7 @@ const segmented = <T extends string>(
             paddingX={1}
             alignItems="center"
             backgroundColor={item.id === current ? COLOR.on : COLOR.none}
-            hover={{ backgroundColor: COLOR.on }}
+            hover={{ backgroundColor: item.id === current ? COLOR.lit : COLOR.on }}
           >
             <Text
               size="caption"

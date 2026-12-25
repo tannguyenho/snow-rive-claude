@@ -106,6 +106,7 @@ import {
   iconButton,
   isNarrow,
   labelled,
+  markPress,
   menuBox,
   menuItem,
   menuRule,
@@ -546,9 +547,11 @@ function taskHeader($: $, s: Scene, task: Task, width: number): RenderElement {
             key="sub-add-box"
             height={1.5}
             padding={0}
-            paddingX={0.9}
+            paddingX={0.77}
             alignItems="center"
-            hover={{ backgroundColor: COLOR.rail }}
+            borderStyle={CORNER}
+            borderColor={COLOR.none}
+            hover={{ backgroundColor: COLOR.on, borderColor: COLOR.on }}
           >
             {chipFace(s, 'plus', hasWords ? 'Subtask' : '', COLOR.faint, COLOR.faint)}
           </Box>
@@ -805,7 +808,7 @@ function noteField(
 }
 
 function subtaskRow($: $, s: Scene, task: Task, subtask: Subtask, index: number): RenderElement {
-  const { Box, Button, Text } = s.kit
+  const { Box, Text } = s.kit
   const { d, now } = s
   const id = `sub-${subtask.id}`
   const actual = toMinutes(actualMs(d, task.id, now, subtask.id))
@@ -821,18 +824,18 @@ function subtaskRow($: $, s: Scene, task: Task, subtask: Subtask, index: number)
   return (
     <Box key={`${id}-row`} alignItems="center" justifyContent="space-between" gap={1} width="100%">
       <Box alignItems="center" gap={1} flexGrow={1} flexShrink={1} minWidth={0}>
-        <Button
-          key={`${id}-check`}
-          label={`${subtask.isDone ? 'Bỏ xong' : 'Xong'}: ${subtask.title}`}
-          plain
-          onPress={() =>
-            void change($, (before, at) =>
+        {markPress(
+          s,
+          `${id}-check`,
+          `${subtask.isDone ? 'Bỏ xong' : 'Xong'}: ${subtask.title}`,
+          () =>
+            change($, (before, at) =>
               setSubtaskDone(before, at, task.id, subtask.id, !subtask.isDone),
-            )
-          }
-        >
-          {picture(s, checkCircle(subtask.isDone), 'Subtask', subtask.isDone ? '✓' : '○')}
-        </Button>
+            ),
+          picture(s, checkCircle(subtask.isDone), 'Subtask', subtask.isDone ? '✓' : '○'),
+          16,
+          true,
+        )}
         {titleField(
           $,
           s,
@@ -852,16 +855,18 @@ function subtaskRow($: $, s: Scene, task: Task, subtask: Subtask, index: number)
             {time}
           </Text>
         )}
-        {!task.isDone && !subtask.isDone && task.date !== null && !isRunning && (
-          <Button
-            key={`${id}-start`}
-            label={`Bắt đầu: ${subtask.title}`}
-            plain
-            onPress={() => void startTask($, task.id, subtask.id)}
-          >
-            {symbol(s, 'play', COLOR.faint, 13)}
-          </Button>
-        )}
+        {!task.isDone &&
+          !subtask.isDone &&
+          task.date !== null &&
+          !isRunning &&
+          markPress(
+            s,
+            `${id}-start`,
+            `Bắt đầu: ${subtask.title}`,
+            () => startTask($, task.id, subtask.id),
+            symbol(s, 'play', COLOR.faint, 13),
+            13,
+          )}
         {dropdown(
           $,
           s,
@@ -1230,7 +1235,7 @@ function trashedTask($: $, s: Scene, task: Task, at: number, width: number): Ren
 }
 
 function taskPopup($: $, s: Scene, id: string, width: number): RenderElement | null {
-  const { Box, Button } = s.kit
+  const { Box } = s.kit
   const { d, now } = s
   const task = d.tasks.find(t => t.id === id)
 
@@ -1257,18 +1262,18 @@ function taskPopup($: $, s: Scene, id: string, width: number): RenderElement | n
           </Box>,
           <Box alignItems="center" gap={1.2} width="100%">
             <Box width={INDENT - 1.2} flexShrink={0}>
-              <Button
-                key={`task-check-${task.id}`}
-                label={`${task.isDone ? 'Bỏ xong' : 'Xong'}: ${task.title}`}
-                plain
-                onPress={() =>
-                  void flush().then(() =>
+              {markPress(
+                s,
+                `task-check-${task.id}`,
+                `${task.isDone ? 'Bỏ xong' : 'Xong'}: ${task.title}`,
+                () =>
+                  flush().then(() =>
                     change($, (before, at) => setDone(before, at, task.id, !task.isDone)),
-                  )
-                }
-              >
-                {picture(s, checkCircle(task.isDone, 22), 'Đánh dấu xong', task.isDone ? '✓' : '○')}
-              </Button>
+                  ),
+                picture(s, checkCircle(task.isDone, 22), 'Đánh dấu xong', task.isDone ? '✓' : '○'),
+                22,
+                true,
+              )}
             </Box>
             <Box flexGrow={1} flexShrink={1} minWidth={0}>
               {titleField($, s, `title-${task.id}`, task.title, task.isDone, (before, text) =>
@@ -1370,7 +1375,7 @@ function startButton(
 
 /** Mục tiêu, quy tắc lặp và timebox của việc: chữ nhỏ dưới tên, có mới hiện. */
 function taskTags($: $, s: Scene, task: Task, hasWords: boolean): RenderElement | null {
-  const { Box, Button, Text } = s.kit
+  const { Box, Text } = s.kit
   const goal = s.d.goals.find(g => g.id === task.goalId)
   const series = seriesOf(s.d, task)
   const boxes = task.boxes ?? []
@@ -1418,14 +1423,14 @@ function taskTags($: $, s: Scene, task: Task, hasWords: boolean): RenderElement 
             <Box paddingLeft={0.6}>
               {small(`${dayName(dateKey(box.from), s.today)} ${boxLabel(box)}`)}
             </Box>
-            <Button
-              key={`task-box-${i}`}
-              label={`Bỏ timebox ${boxLabel(box)}`}
-              plain
-              onPress={() => void change($, before => removeBox(before, task.id, i))}
-            >
-              <Box paddingX={0.6}>{symbol(s, 'close', COLOR.faint, 12)}</Box>
-            </Button>
+            {markPress(
+              s,
+              `task-box-${i}`,
+              `Bỏ timebox ${boxLabel(box)}`,
+              () => change($, before => removeBox(before, task.id, i)),
+              symbol(s, 'close', COLOR.faint, 12),
+              12,
+            )}
           </Box>
         ))}
       </Box>

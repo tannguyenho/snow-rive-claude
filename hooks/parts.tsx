@@ -159,6 +159,48 @@ export const withTip = (
   )
 }
 
+/**
+ * Hình nhỏ bấm được: vòng đánh dấu (`isRound`), ▶, dấu ×. Rê vào thì có nền sáng quanh hình.
+ * Nút chiếm đúng chỗ một hàng chữ, phần nền cao hơn thì lề âm bù lại.
+ */
+export const markPress = (
+  s: Scene,
+  key: string,
+  label: string,
+  onPress: () => unknown,
+  mark: RenderElement,
+  size: number,
+  isRound = false,
+): RenderElement => {
+  const { Box, Button, Svg } = s.kit
+  const tall = isRound ? size + 8 : Math.max(20, size + 6)
+
+  return Svg === undefined ? (
+    <Button key={key} label={label} plain onPress={() => void onPress()}>
+      {mark}
+    </Button>
+  ) : (
+    <Box flexShrink={0} marginY={-(tall - Math.max(20, size)) / 20}>
+      <Button key={key} label={label} plain onPress={() => void onPress()}>
+        <Box
+          key={`${key}-box`}
+          width={(size + 8) / CH_PX}
+          height={tall / 20}
+          padding={0}
+          alignItems="center"
+          justifyContent="center"
+          borderStyle={isRound ? CIRCLE : CORNER}
+          borderColor={COLOR.none}
+          backgroundColor={COLOR.none}
+          hover={{ backgroundColor: COLOR.lit, borderColor: COLOR.lit }}
+        >
+          {mark}
+        </Box>
+      </Button>
+    </Box>
+  )
+}
+
 /** Nút trần: chỉ có biểu tượng, nền hiện khi rê. */
 export const iconButton = (
   s: Scene,
@@ -175,9 +217,11 @@ export const iconButton = (
       <Box
         key={`${key}-box`}
         padding={0}
-        paddingX={0.7}
-        paddingY={0.5}
-        hover={{ backgroundColor: COLOR.on }}
+        paddingX={0.57}
+        paddingY={0.4}
+        borderStyle={CORNER}
+        borderColor={COLOR.none}
+        hover={{ backgroundColor: COLOR.on, borderColor: COLOR.on }}
       >
         {symbol(s, name, COLOR.soft, size)}
       </Box>
@@ -186,8 +230,8 @@ export const iconButton = (
 }
 
 /**
- * Chữ bấm được. Rê vào thì app phủ một lớp sáng ôm sát khung nút, nên chữ có đệm hai bên;
- * lề âm kéo chữ về đúng hàng với thứ trên dưới nó.
+ * Chữ bấm được. Rê vào thì hiện nền ôm quanh chữ, nên chữ có đệm hai bên; lề âm kéo chữ về
+ * đúng hàng với thứ trên dưới nó, và bù viền 1 px mỗi phía.
  */
 export const textPress = (
   s: Scene,
@@ -198,19 +242,28 @@ export const textPress = (
   box: { gap?: number; minHeight?: number; isRow?: true; isWide?: true } = {},
 ): RenderElement => {
   const { Box, Button, Svg } = s.kit
-  // Terminal không có lớp phủ đó.
-  const pad = Svg === undefined ? 0 : 0.8
+  // Terminal không có nền khi rê.
+  const isPlain = Svg === undefined
 
   return (
     <Box
-      marginLeft={-pad}
+      {...(isPlain ? {} : { marginLeft: -0.8, marginY: -0.1 })}
       flexShrink={1}
       minWidth={0}
       {...(box.isWide === true ? { width: '100%' } : {})}
     >
       <Button key={key} label={label} plain onPress={() => void onPress()}>
         <Box
-          paddingX={pad}
+          {...(isPlain
+            ? {}
+            : {
+                key: `${key}-box`,
+                padding: 0,
+                paddingX: 0.67,
+                borderStyle: CORNER,
+                borderColor: COLOR.none,
+                hover: { backgroundColor: COLOR.on, borderColor: COLOR.on },
+              })}
           {...(box.isRow === true
             ? { alignItems: 'center' as const }
             : { flexDirection: 'column' as const })}
@@ -304,7 +357,7 @@ export const textButton = (
         borderStyle={CORNER}
         borderColor={isPrimary ? COLOR.button : COLOR.strong}
         backgroundColor={isPrimary ? COLOR.button : isOn ? COLOR.on : COLOR.card}
-        hover={{ backgroundColor: isPrimary ? COLOR.buttonHover : COLOR.on }}
+        hover={{ backgroundColor: isPrimary ? COLOR.buttonHover : isOn ? COLOR.lit : COLOR.on }}
       >
         {isPrimary && options.name === 'play' ? (
           <Box alignItems="center" gap={0.8}>
@@ -649,7 +702,7 @@ export const menuItem = (
         alignItems="center"
         justifyContent="space-between"
         gap={1}
-        hover={{ backgroundColor: COLOR.menuHover }}
+        hover={{ backgroundColor: options.isOn === true ? COLOR.menuLit : COLOR.menuHover }}
       >
         <Box alignItems="center" gap={1.1} flexShrink={1} minWidth={0}>
           {options.mark}
@@ -699,6 +752,7 @@ export function dropdown(
   const isTall = look === 'tall'
   const face = LOOKS[isTall ? 'bare' : look]
   const open = look === 'chip' ? COLOR.on : COLOR.rail
+  const hot = isOpen && look === 'chip' ? COLOR.lit : COLOR.on
 
   return (
     <Box key={`${key}-at`} flexDirection="column" flexShrink={0}>
@@ -712,7 +766,7 @@ export function dropdown(
           borderStyle={CORNER}
           borderColor={isOpen && look !== 'chip' ? open : face.borderColor}
           backgroundColor={isOpen ? open : face.color}
-          hover={{ backgroundColor: open }}
+          hover={{ backgroundColor: hot, ...(look === 'chip' ? {} : { borderColor: hot }) }}
         >
           {trigger}
         </Box>
@@ -831,7 +885,7 @@ export function monthPicker(
   const turn = (step: number): unknown => show($, { month: addMonths(first, step) })
   const cell = (text: string, color: string, isHead = false): RenderElement => (
     <Box width={4} height={isHead ? 1 : 1.5} alignItems="center" justifyContent="center">
-      <Text size={isHead ? 'caption' : 'caption'} weight="medium" color={color} tabular>
+      <Text size="caption" weight="medium" color={color} tabular>
         {text}
       </Text>
     </Box>
@@ -864,16 +918,34 @@ export function monthPicker(
                 plain
                 onPress={() => void onPick(date)}
               >
-                {date === selected ? (
-                  <Box width={4} height={1.5} alignItems="center" justifyContent="center">
-                    {picture(s, dayDot(text), text, `[${text}]`)}
-                  </Box>
-                ) : (
-                  cell(
-                    text,
-                    date === s.today ? COLOR.accent : isOther ? COLOR.faint : COLOR.ink,
-                  )
-                )}
+                <Box
+                  key={`${key}-${date}-box`}
+                  width={4}
+                  height={1.5}
+                  padding={0}
+                  alignItems="center"
+                  justifyContent="center"
+                  borderStyle={CIRCLE}
+                  borderColor={COLOR.none}
+                  hover={
+                    date === selected
+                      ? { backgroundColor: COLOR.menuLit, borderColor: COLOR.menuLit }
+                      : { backgroundColor: COLOR.menuHover, borderColor: COLOR.menuHover }
+                  }
+                >
+                  {date === selected ? (
+                    picture(s, dayDot(text), text, `[${text}]`)
+                  ) : (
+                    <Text
+                      size="caption"
+                      weight="medium"
+                      color={date === s.today ? COLOR.accent : isOther ? COLOR.faint : COLOR.ink}
+                      tabular
+                    >
+                      {text}
+                    </Text>
+                  )}
+                </Box>
               </Button>
             )
           })}
@@ -1068,7 +1140,7 @@ export const hourMenu = (
               alignItems="center"
               justifyContent="center"
               backgroundColor={minutes === current ? COLOR.menuHover : COLOR.none}
-              hover={{ backgroundColor: COLOR.menuHover }}
+              hover={{ backgroundColor: minutes === current ? COLOR.menuLit : COLOR.menuHover }}
             >
               <Text size="caption" color={COLOR.ink} tabular>
                 {hourLabel(minutes)}
@@ -1266,7 +1338,7 @@ export function taskCard(
       borderStyle={CORNER}
       borderColor={isRunning ? COLOR.green : COLOR.card}
       backgroundColor={COLOR.card}
-      hover={{ borderColor: isRunning ? COLOR.green : COLOR.ring }}
+      hover={isRunning ? { backgroundColor: COLOR.cardHover } : { borderColor: COLOR.ring }}
     >
       <Button
         key={`${at}open-${task.id}`}
@@ -1333,39 +1405,30 @@ export function taskCard(
 }
 
 function taskCheck($: $, s: Scene, task: Task, at: string): RenderElement {
-  const { Button } = s.kit
-
-  return (
-    <Button
-      key={`${at}check-${task.id}`}
-      label={`${task.isDone ? 'Bỏ xong' : 'Xong'}: ${task.title}`}
-      plain
-      onPress={() =>
-        void change($, (before, time) => setDone(before, time, task.id, !task.isDone))
-      }
-    >
-      {picture(
-        s,
-        checkCircle(task.isDone),
-        task.isDone ? 'Đã xong' : 'Chưa xong',
-        task.isDone ? '✓' : '○',
-      )}
-    </Button>
+  return markPress(
+    s,
+    `${at}check-${task.id}`,
+    `${task.isDone ? 'Bỏ xong' : 'Xong'}: ${task.title}`,
+    () => change($, (before, time) => setDone(before, time, task.id, !task.isDone)),
+    picture(
+      s,
+      checkCircle(task.isDone),
+      task.isDone ? 'Đã xong' : 'Chưa xong',
+      task.isDone ? '✓' : '○',
+    ),
+    16,
+    true,
   )
 }
 
 function startButton($: $, s: Scene, task: Task, at: string): RenderElement {
-  const { Button } = s.kit
-
-  return (
-    <Button
-      key={`${at}start-${task.id}`}
-      label={`Bắt đầu: ${task.title}`}
-      plain
-      onPress={() => void startTask($, task.id)}
-    >
-      {symbol(s, 'play', COLOR.faint, 13)}
-    </Button>
+  return markPress(
+    s,
+    `${at}start-${task.id}`,
+    `Bắt đầu: ${task.title}`,
+    () => startTask($, task.id),
+    symbol(s, 'play', COLOR.faint, 13),
+    13,
   )
 }
 
@@ -1423,23 +1486,21 @@ function taskLine($: $, s: Scene, task: Task): RenderElement {
 // ---- Mục tiêu --------------------------------------------------------------
 
 export function goalCheck($: $, s: Scene, goal: Goal, at = '', size = 18): RenderElement {
-  const { Button } = s.kit
   const state = goalState(goal)
 
-  return (
-    <Button
-      key={`${at}goal-check-${goal.id}`}
-      label={`${goal.isDone ? 'Mở lại' : 'Hoàn thành'} mục tiêu: ${goal.title}`}
-      plain
-      onPress={() => void change($, (d, now) => setGoalDone(d, now, goal.id, !goal.isDone))}
-    >
-      {picture(
-        s,
-        checkCircle(goal.isDone, size, goalColor(goal)),
-        GOAL_STATES.find(g => g.id === state)?.title ?? '',
-        goal.isDone ? '✓' : '○',
-      )}
-    </Button>
+  return markPress(
+    s,
+    `${at}goal-check-${goal.id}`,
+    `${goal.isDone ? 'Mở lại' : 'Hoàn thành'} mục tiêu: ${goal.title}`,
+    () => change($, (d, now) => setGoalDone(d, now, goal.id, !goal.isDone)),
+    picture(
+      s,
+      checkCircle(goal.isDone, size, goalColor(goal)),
+      GOAL_STATES.find(g => g.id === state)?.title ?? '',
+      goal.isDone ? '✓' : '○',
+    ),
+    size,
+    true,
   )
 }
 
@@ -1511,12 +1572,14 @@ export function goalCard($: $, s: Scene, goal: Goal, monday: string): RenderElem
             alignItems="center"
             gap={1.3}
             padding={0}
-            paddingX={0.7}
-            paddingY={0.4}
-            hover={{ backgroundColor: COLOR.cardHover }}
+            paddingX={0.67}
+            paddingY={0.3}
+            borderStyle={CORNER}
+            borderColor={COLOR.none}
+            hover={{ backgroundColor: COLOR.on, borderColor: COLOR.on }}
           >
             {symbol(s, 'plus', COLOR.faint, 15)}
-            <Text weight="medium" color={COLOR.faint}>
+            <Text weight="medium" color={COLOR.faint} hover={{ color: COLOR.ink }}>
               Thêm việc
             </Text>
           </Box>
@@ -1564,10 +1627,10 @@ export function addButton(
         borderStyle={CORNER}
         borderColor={COLOR.card}
         backgroundColor={COLOR.card}
-        hover={{ borderColor: COLOR.ring }}
+        hover={{ backgroundColor: COLOR.cardHover, borderColor: COLOR.ring }}
       >
         {symbol(s, 'plus', COLOR.faint, 15)}
-        <Text weight="medium" color={COLOR.soft}>
+        <Text weight="medium" color={COLOR.soft} hover={{ color: COLOR.ink }}>
           {label}
         </Text>
       </Box>

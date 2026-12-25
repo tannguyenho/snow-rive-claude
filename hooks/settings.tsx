@@ -67,6 +67,7 @@ const toggle = (
   return (
     <Button key={key} label={`${isOn ? 'Tắt' : 'Bật'}: ${label}`} plain onPress={() => void onPress()}>
       <Box
+        key={`${key}-box`}
         width={5}
         height={0.95}
         padding={0}
@@ -76,6 +77,11 @@ const toggle = (
         borderStyle={CIRCLE}
         borderColor={isOn ? COLOR.switchEdge : COLOR.off}
         backgroundColor={isOn ? COLOR.switchOn : COLOR.off}
+        hover={
+          isOn
+            ? { backgroundColor: COLOR.switchOnHover, borderColor: COLOR.switchOnHover }
+            : { backgroundColor: COLOR.switchOffHover, borderColor: COLOR.switchOffHover }
+        }
       >
         <Box
           width={1.6}
@@ -339,7 +345,9 @@ function hotkeyLines(
                           alignItems="center"
                           justifyContent="center"
                           backgroundColor={name === main ? COLOR.menuHover : COLOR.none}
-                          hover={{ backgroundColor: COLOR.menuHover }}
+                          hover={{
+                            backgroundColor: name === main ? COLOR.menuLit : COLOR.menuHover,
+                          }}
                         >
                           <Text size="caption" color={COLOR.ink}>
                             {keyTitle(name)}
@@ -1144,7 +1152,7 @@ function settingsNav($: $, s: Scene, isWide: boolean): RenderElement {
                   borderStyle={CORNER}
                   borderColor={isOn ? COLOR.selected : COLOR.none}
                   backgroundColor={isOn ? COLOR.selected : COLOR.none}
-                  hover={{ backgroundColor: COLOR.selected }}
+                  hover={{ backgroundColor: isOn ? COLOR.on : COLOR.selected }}
                 >
                   {symbol(s, item.icon, isOn ? COLOR.ink : COLOR.soft, 15)}
                   <Text weight="medium" color={isOn ? COLOR.ink : COLOR.navInk} wrap="end">

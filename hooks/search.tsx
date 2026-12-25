@@ -209,6 +209,8 @@ function foundRow($: $, s: Scene, task: Task): RenderElement {
         onPress={() => void openPopup($, { kind: 'task', id: task.id })}
       >
         <Box
+          key={`find-open-${task.id}-box`}
+          hover={{ backgroundColor: COLOR.selected }}
           flexDirection="column"
           justifyContent="center"
           gap={0.6}

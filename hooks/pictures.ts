@@ -45,8 +45,12 @@ export const slim = (source: string): string =>
   source.replaceAll('"', "'").replace(" stroke-linecap='round' stroke-linejoin='round'", '')
 
 /** Hình ▶ ba cạnh cho nút bắt đầu trên thẻ, ngắn hơn hình của bộ Solar bốn lần. */
-export const playMark = (color: string): string =>
-  `<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='${color}' stroke-linejoin='round'><path d='M3 2L12 7L3 12Z'/></svg>`
+export const playMark = (color: string, size = 14): string =>
+  `<svg xmlns='http://www.w3.org/2000/svg' width='${size}' height='${size}' viewBox='0 0 14 14' fill='none' stroke='${color}' stroke-width='${size < 14 ? 1.4 : 1}' stroke-linejoin='round'><path d='M3 2L12 7L3 12Z'/></svg>`
+
+/** Hai vạch ❚❚ trong nhãn thời lượng của việc đang chạy. */
+export const pauseMark = (color: string): string =>
+  `<svg xmlns='http://www.w3.org/2000/svg' width='11' height='11' fill='${color}'><path d='M2.5 2h2v7h-2zM6.5 2h2v7h-2z'/></svg>`
 
 /**
  * Vòng tròn đánh dấu xong. Mục tiêu đang thực hiện có vòng tím (muc-tieu.md 3.2). Nét vòng nằm
@@ -74,11 +78,16 @@ export const dot = (color: string, size = 12): string =>
 export const PLAY = icon('play', COLOR.soft, 14)
 
 /** Ngày đang chọn, hay hôm nay: số trắng trong vòng tròn xanh. */
-export const dayDot = (day: string, size = 24, font = size / 2): string =>
+export const dayDot = (
+  day: string,
+  size = 24,
+  font = size / 2,
+  fill: string = COLOR.accent,
+): string =>
   svg(
     size,
     size,
-    `<circle cx="${size / 2}" cy="${size / 2}" r="${size / 2}" fill="${COLOR.accent}"/><text x="${size / 2}" y="${size / 2 + font / 3}" text-anchor="middle" font-size="${font}" font-weight="600" fill="#fff" ${FONT}>${xml(day)}</text>`,
+    `<circle cx="${size / 2}" cy="${size / 2}" r="${size / 2}" fill="${fill}"/><text x="${size / 2}" y="${size / 2 + font / 3}" text-anchor="middle" font-size="${font}" font-weight="600" fill="#fff" ${FONT}>${xml(day)}</text>`,
   )
 
 /** Bề ngang của nhãn thời lượng, px: dấu và khoảng trắng hẹp bằng nửa chữ số. */
