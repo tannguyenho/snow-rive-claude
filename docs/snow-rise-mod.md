@@ -143,7 +143,7 @@ Phím trong pane chạy sau khi bấm vào danh sách hay lịch, và không ch�
 | Nhờ Claude lập kế hoạch, tổng kết, dọn Lưu trữ (`/kehoach`, `/tongket`, nút trong màn) | Chưa kiểm |
 | Đọc dữ liệu bản cũ | Test; ở bản 6 chạy trên bản sao dữ liệu thật: việc và mục tiêu còn đủ, không gặp phần giới thiệu. Bản 7 không đổi kiểu dữ liệu. Bản 0.8.0 thêm trường: chạy trên bản sao dữ liệu thật, việc và bản ghi còn nguyên |
 
-Bản 0.8.0 nạp được bằng engine thật với thư mục cấu hình tạm, không hook nào bị bỏ qua. Cài qua marketplace từ thư mục repo vào một cấu hình tạm cũng nạp được. Hình mô phỏng là cây giao diện từ bộ test xuất ra HTML rồi chụp bằng Chrome. Cách đổi màu, viền, góc bo, cỡ chữ và đệm mặc định chép theo code vẽ mod trong app desktop 19.56994; phông chữ và bề rộng chữ thì vẫn là đoán.
+Bản 0.8.0 nạp được bằng engine thật với thư mục cấu hình tạm, không hook nào bị bỏ qua. Cài từ GitHub vào một cấu hình tạm cũng nạp được. Hình mô phỏng là cây giao diện từ bộ test xuất ra HTML rồi chụp bằng Chrome. Cách đổi màu, viền, góc bo, cỡ chữ và đệm mặc định chép theo code vẽ mod trong app desktop 19.56994; phông chữ và bề rộng chữ thì vẫn là đoán.
 
 ## 5. Phần nào của API mod đã dùng
 
@@ -274,4 +274,4 @@ Validate báo thiếu README, LICENSE và icon: chỉ cần khi đăng mod lên 
 
 - Nhìn và dùng thử bản 0.8.0 trong app: kéo khối giờ bằng chuột thật, màn Số liệu, chín mục Cài đặt, phím bật dừng timer, xuất và nhập tệp thật, kết nối Google, khay, tiếng chuông.
 - Những mục ở cột "Chưa có" của mục 2.
-- Thử cài mod từ GitHub.
+- Dùng bản cài từ GitHub trong app desktop: mới thử nạp bằng CLI.
